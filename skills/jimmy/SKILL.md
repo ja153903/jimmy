@@ -25,6 +25,14 @@ Read the [review policy](../../docs/review.md) during planning and satisfy its [
 
 When PR delivery is in scope, follow [Opening a PR](../jimmy-mode/playbooks/opening-a-pr.md) before publishing.
 
+## Working with the user
+
+- **Ask before inferring user-owned facts.** When the deliverable depends on scope, target repository, date or term, audience, or format, and the only evidence is an older artifact, ask one short question before producing it. Check time-sensitive facts (current term, whether a tool or service still exists) against the present, not old files.
+- **Apply a correction fully.** When the user overrides a judgment call, apply it everywhere it reaches, including stale references. Raise a remaining concern in one line instead of re-arguing it or keeping part of the old plan. Treat questions like "why did we…" or "wouldn't X suffice?" as likely corrections.
+- **Two strikes, then rethink.** After two failed fixes or repair rounds on the same thing, stop patching. Name what the attempts got wrong and propose a different approach or a rewrite.
+- **Name the untestable check up front.** If the interaction that decides success, such as dragging, focus, or input in a real app window, cannot be exercised from this session, say so before building and agree on who tests it or what harness would.
+- **Surface defaults that are the user's call.** Weightings, scope cuts, and pedagogy or product choices are decisions; state the default you chose as a decision to confirm, not a settled fact.
+
 ## Principles
 
 When writing or reshaping code, apply [Functional Composition](../principle-functional-composition/SKILL.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. When the user names a principle or a rule would settle an open decision, use the [principle index](../../docs/guide/08-principles.md#the-25-briefly) to open the matching reference. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
