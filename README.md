@@ -3,10 +3,10 @@
 A directory of coding skills shared by Claude Code and Codex. This repository is the package. Edit skills directly; no build step is required.
 
 ```text
-skills/       Skills and their scripts, references, and assets
+skills/       Skills and their references and assets
 agents/       Claude Code subagents the plugin ships
 docs/         Shared workflow guidance
-scripts/      Repository checks
+verification/ Workflow fixtures for evaluating Jimmy
 ```
 
 Both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` point to `./skills/`. Claude Code also loads the subagents in `agents/`. Both marketplace entries install this repository root.
@@ -41,18 +41,7 @@ Preserve invocation policy when editing: an explicit-only skill carries `disable
 
 ## Verify
 
-Maintenance scripts target Python 3.15 and use [uv](https://docs.astral.sh/uv/), [ruff](https://docs.astral.sh/ruff/), and [ty](https://docs.astral.sh/ty/), configured in `pyproject.toml`.
-
-```sh
-uv sync
-uv run scripts/check_package.py
-uv run python -m unittest discover -s scripts -p 'test_*.py'
-uv run ruff check scripts
-uv run ruff format --check scripts
-uv run ty check scripts
-```
-
-Package validation checks the maintained skills, manifests, invocation metadata, and local links without modifying files. Run affected helpers with their documented runtimes; fresh-host behavior checks follow [the evaluation procedure](docs/evaluation.md).
+Jimmy is Markdown only: skills coordinate by linking to each other, and there are no scripts to run. After an edit, check that relative links resolve and that each `SKILL.md` keeps its frontmatter. Fresh-host behavior checks follow [the evaluation procedure](docs/evaluation.md).
 
 ## Credit
 

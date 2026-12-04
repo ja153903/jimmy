@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # TypeScript best practices
 
-Apply the [Type System Discipline](../jimmy/references/principles/type-system-discipline.md) and [Functional Composition](../principle-functional-composition/SKILL.md) principles first.
+Apply the [Type System Discipline](../jimmy/references/principles/type-system-discipline.md) and [Functional Composition](../jimmy/references/principles/functional-composition.md) principles first.
 
 | Rule | Summary |
 |------|---------|

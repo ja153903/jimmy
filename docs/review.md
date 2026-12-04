@@ -20,6 +20,8 @@ Independent review is required when the diff changes logic or event ordering tha
 - migrations
 - shared mutable state
 
+It is also required when the diff weakens tests: it deletes a test file, removes or changes an assertion, or skips or focuses a test (`.skip`, `.only`, `xit`, `@Disabled`, and similar).
+
 This includes intended behavior-preserving refactors of that logic or ordering. The trigger is the observable change in the code; the implementer does not need to identify a specific defect or risk first.
 
 Documentation, formatting, and symbol-only renames do not trigger independent review by topic alone. An explicit user request or a repository requirement also triggers independent review.
@@ -56,15 +58,14 @@ Record in task state:
 - findings
 - disposition of each finding
 
-Record reviews with the [evidence CLI](verification.md#evidence-cli), which stores the reviewed tree with each record:
+Record the review in the [evidence block](verification.md#evidence-records). No script is involved:
 
-- `evidence.py review --request TEXT --cmd '<reviewer CLI reading stdin>'` (or `$JIMMY_REVIEWER`) runs a reviewer from any provider on an isolated checkout of the exact tree and records its output.
-- For a host-native reviewer agent, save `evidence.py brief --request TEXT > /tmp/jimmy-brief.md` (use a unique path outside the checkout for concurrent reviews), give that file to the reviewer, then record its findings with `evidence.py review --findings FILE --by NAME --brief /tmp/jimmy-brief.md`. The record binds to that exact brief, so it covers only the diff that reviewer was shown. Give each reviewer its own `--by` name.
-- With neither available, `evidence.py review --request TEXT` records the missing review.
+- **Brief.** Write the [reviewer input](#reviewer-input) as one Markdown message: the request, the contract, the verification summary, and the complete output of `git diff <base>` plus untracked files. Give every reviewer the same brief.
+- **Base.** Use the pre-change revision for local work and the PR merge base (`git merge-base origin/<target> HEAD`) for PR delivery.
+- **Verdict.** The reviewer ends with `VERDICT: PASS` or `VERDICT: ISSUES` as the final nonblank line. Record who reviewed, the base and tree, the verdict, and each finding's disposition.
+- **Coverage.** A PASS covers only the diff the reviewer was shown. When a later change touches a file that fired a trigger, the earlier PASS no longer covers it; brief again. An unresolved ISSUES on an overlapping file blocks delivery.
 
-Use the pre-change revision or tree as the review base for local work and the PR merge base for PR delivery. Pass the same `--base` to the brief or reviewer and to the delivery gate when using it. Reviewers end with `VERDICT: PASS` or `VERDICT: ISSUES`; `evidence.py gate` accepts only passing verdicts that saw the triggered changes, with no outstanding ISSUES.
-
-Pass the verification summary through `--context` for both local and PR review. If the brief lists omitted files relevant to the review, have the reviewer inspect their complete patches against the same base in the isolated checkout before recording the verdict. Confirm this coverage in the review record. Apply the full review policy alongside the CLI's keyword floor.
+Apply the triggers above as written; never argue a fired trigger away.
 
 If required independence is unavailable, report the missing review and do not claim review completion. Self-review does not substitute for required independent review.
 

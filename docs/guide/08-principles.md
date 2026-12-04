@@ -34,7 +34,7 @@ The core principles decide how much to build and when to rethink the design:
 - [Attack the Premise](../../skills/jimmy/references/principles/attack-the-premise.md) writes down the premise that two or more failed fixes shared and tests it directly before the next fix.
 - [Subtract Before You Add](../../skills/jimmy/references/principles/subtract-before-you-add.md) removes dead weight before building on top of it.
 - [Minimize Reader Load](../../skills/jimmy/references/principles/minimize-reader-load.md) collapses layers and hidden state a reader must hold in their head.
-- [Functional Composition](../../skills/principle-functional-composition/SKILL.md) builds behavior from small pure functions composed into pipelines, with effects at the edges and entry points as short orchestrators. Jimmy applies it to all code it writes.
+- [Functional Composition](../../skills/jimmy/references/principles/functional-composition.md) builds behavior from small pure functions composed into pipelines, with effects at the edges and entry points as short orchestrators. Jimmy applies it to all code it writes.
 - [Outcome-Oriented Execution](../../skills/jimmy/references/principles/outcome-oriented-execution.md) converges rewrites on the target design instead of preserving throwaway compatibility states.
 - [Experience First](../../skills/jimmy/references/principles/experience-first.md) chooses the user's result over implementation convenience.
 - [Exhaust the Design Space](../../skills/jimmy/references/principles/exhaust-the-design-space.md) builds two or three competing prototypes when there's no precedent.
@@ -55,7 +55,7 @@ The verification principles define what counts as proof:
 - [Fix Root Causes](../../skills/jimmy/references/principles/fix-root-causes.md) reproduces and traces to the cause before changing code.
 - [Sequence Work into Verifiable Units](../../skills/jimmy/references/principles/sequence-verifiable-units.md) ends each small unit in a check before starting the next.
 - [Test Behavior, Not Implementation](../../skills/jimmy/references/principles/test-behavior-not-implementation.md) asserts what the code's users can observe, so a test fails when that behavior breaks and survives a change to the internals.
-- [Explain the Number](../../skills/jimmy/references/principles/explain-the-number.md) names what limits a measured number and rules out that it measured something else, before anyone trusts or reports it. [`/benchmark-checklist`](../../skills/benchmark-checklist/SKILL.md) turns it into seven questions you answer from real runs.
+- [Explain the Number](../../skills/jimmy/references/principles/explain-the-number.md) names what limits a measured number and rules out that it measured something else, before anyone trusts or reports it. [the benchmark checklist](../../skills/jimmy/playbooks/perf-issue.md#benchmark-checklist) turns it into seven questions you answer from real runs.
 
 The delegation principles keep parallel work sane:
 

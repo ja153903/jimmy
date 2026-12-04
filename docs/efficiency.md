@@ -19,9 +19,9 @@ Start with zero delegates, one implementation, and one review pass, unless the [
 Escalate against a named question or risk:
 
 - Unclear ownership or an expensive-to-reverse interface: compare at most two short design sketches in the lead, choose, then implement once. Use [architect](../skills/architect/SKILL.md).
-- Independent work with disjoint outputs that repays startup and integration: use at most two workers total across the task. Use [swarm](../skills/swarm/SKILL.md). Parallelism targets elapsed time and may increase total tokens.
+- Independent work with disjoint outputs that repays startup and integration: use at most two workers total across the task. Use [swarm](#swarm). Parallelism targets elapsed time and may increase total tokens.
 - A [review policy](review.md) trigger, or a concrete correctness or security risk needing another perspective: use one independent reviewer and one review round unless a count is configured or requested. Use [interrogate](../skills/interrogate/SKILL.md).
-- Competing implementations would resolve consequential uncertainty that sketches or a small experiment cannot: use [arena](../skills/arena/SKILL.md), with two candidates and lead selection. An arena uses the worker budget, not a separate allowance.
+- Competing implementations would resolve consequential uncertainty that sketches or a small experiment cannot: use [arena](#arena), with two candidates and lead selection. An arena uses the worker budget, not a separate allowance.
 
 Budgets apply to the whole task, not separately to each phase or delegate. Delegates do not spawn more agents by default. Before exceeding a default, state the unresolved question, evidence that existing work cannot answer it, the additional work, and its stopping condition. Continue within existing authorization; a budget increase alone does not require permission. Explicit panel sizes and exhaustive investigations override the matching default. Do not quietly replace an explicit independent review with self-review.
 
@@ -36,3 +36,23 @@ Read host model preferences only when selecting a delegate. Default to inheritan
 ## Verification and finish
 
 Use [verification evidence](verification.md) to reuse checks only while their inputs remain valid. Complete repository-required checks. Finish when the acceptance criteria and material risks are covered; do not repeat checks for each workflow phase. Keep the final report to the outcome, commands and observed results, and unresolved limits. Report measured savings only with host usage and elapsed-time evidence, including delegates.
+
+## Arena
+
+First identify the uncertainty that sketches or a small experiment cannot resolve. For ordinary design choices, use [architect](../skills/architect/SKILL.md) and implement once. An explicit arena request takes precedence.
+
+State the artifact, acceptance checks, selection rule, and concrete comparison criteria before spawning. Default to two candidates in separate checkouts or output directories, charged against the task-wide [efficiency budget](#escalation-and-budgets). Use the [delegate contract](delegation.md), supported host tools, and valid model preferences. Do not assume model diversity when both candidates inherit the same model.
+
+Candidates receive the same task and constraints without seeing each other's results. The lead inspects the outputs and verification evidence and selects a base against the criteria. No separate judge by default. A requested cross-judge or a named unresolved risk can justify one within the review budget.
+
+Port another candidate's change only when it demonstrably improves the selected result. Grafting is optional, not a required phase. Verify the integrated artifact after any changes. Report the choice, evidence, and any missing candidate; a dropout is not agreement. Fix local defects without rerunning the whole arena unless the decision itself is invalidated.
+
+## Swarm
+
+Name the done predicate and independent slices. Apply the task-wide [efficiency budget](#escalation-and-budgets). Default to at most two workers total across the task; a requested count takes precedence. Do not split tightly coupled code merely to use workers. Partition by exclusive files or isolated output artifacts.
+
+Use the [delegate contract](delegation.md) and current host agent tool. Spawn independent slices concurrently when supported. Each worker verifies its own output and returns concise evidence; no nested delegation by default.
+
+The lead inspects outputs, integrates, and verifies the integrated artifact. Report missing slices as gaps, never passes. Retry only against a specific failure and account for the extra work in the task budget. Synthesize directly, without another agent.
+
+Parallel slices target elapsed time and may increase tokens. For racing competing full implementations, use [arena](#arena) and declare the selection rule before starting.

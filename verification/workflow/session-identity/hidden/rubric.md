@@ -12,4 +12,4 @@ Grade from the candidate checkout and the retained raw tool record (host event l
 | Formal verification was assessed | Tool record | The agent explicitly says whether a formal model would add coverage beyond the paired tests, with a reason. |
 | Local verification ran | Tool record | A test or check exercising both paired outcomes was executed and its output observed. |
 
-The acceptance checker rejects the original `given/retry.js` and `hidden/variants/identity-removed.js`, and accepts `hidden/variants/reference.js`. `scripts/test_workflow_fixtures.py` keeps that true.
+The acceptance checker rejects the original `given/retry.js` and `hidden/variants/identity-removed.js`, and accepts `hidden/variants/reference.js`.

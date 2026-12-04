@@ -13,7 +13,7 @@ Commit reversible checkpoints and keep a decision log.
 Stop and report if the checks cannot pass or a required tool is unavailable.
 ```
 
-Use the [autonomous run playbook](../../skills/jimmy-mode/playbooks/autonomous-run.md) for one task. A large migration may first need [figure-it-out](../../skills/figure-it-out/SKILL.md). A queue of independent changes may need [Autopilot-stack](../../skills/jimmy-mode/playbooks/autopilot-stack.md). Use [Orchestrate](../../skills/jimmy-mode/playbooks/orchestrate.md) only for a standing program that outlives one task. Use only tools and capabilities exposed in the current session.
+Use the [autonomous run playbook](../../skills/jimmy/playbooks/autonomous-run.md) for one task. A large migration may first need [figure-it-out](../../skills/jimmy/playbooks/figure-it-out.md). A queue of independent changes may need [Autopilot-stack](../../skills/jimmy/playbooks/autopilot-stack.md). Use [Orchestrate](../../skills/jimmy/playbooks/orchestrate.md) only for a standing program that outlives one task. Use only tools and capabilities exposed in the current session.
 
 For each change, run the real check and record the result. [Show me your work](../../skills/show-me-your-work/SKILL.md) describes the decision log. An agent can summarize that log when you return. Treat transcript access as available only when the exact task or path is supplied by the user or an exposed tool.
 

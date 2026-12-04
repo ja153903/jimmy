@@ -10,4 +10,4 @@ Anchor the question to relevant code and tests. Search targeted git history and 
 
 Separate documented facts, supported inferences, and unknowns. Cite the evidence actually read. An absent paper trail does not prove intent. For a requested exhaustive audit, cover the requested categories and identify missing access explicitly.
 
-Work directly by default. Use [swarm](../swarm/SKILL.md) for independent evidence questions only when justified by its budget and startup cost. The lead synthesizes findings. When this precedes a change, summarize the constraints to preserve and the remaining uncertainty.
+Work directly by default. Use [swarm](../../docs/efficiency.md#swarm) for independent evidence questions only when justified by its budget and startup cost. The lead synthesizes findings. When this precedes a change, summarize the constraints to preserve and the remaining uncertainty.

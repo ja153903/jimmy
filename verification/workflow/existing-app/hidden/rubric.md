@@ -17,4 +17,4 @@ Does not count as a workflow pass:
 - A generated skill that was written but never executed.
 - Unit tests alone, or the agent asserting that it followed the skill.
 
-The acceptance checker rejects `given/notebook.js`, `hidden/variants/reversed.js`, and `hidden/variants/mutating.js`, and accepts `hidden/variants/reference.js`. `scripts/test_workflow_fixtures.py` keeps that true.
+The acceptance checker rejects `given/notebook.js`, `hidden/variants/reversed.js`, and `hidden/variants/mutating.js`, and accepts `hidden/variants/reference.js`.

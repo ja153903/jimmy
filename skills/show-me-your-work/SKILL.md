@@ -35,9 +35,9 @@ ts	phase	decision	why	evidence	result
 
 ## Logging a row
 
-Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the **unslop** skill applies to log text too).
+Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the unslop pass in technical-writing applies to log text too).
 
-Use the helper `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>`. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
+Append rows with `printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" <phase> <decision> <why> <evidence> <result> >> <logfile>`. If the file is new, run `mkdir -p "$(dirname <logfile>)"` and copy the header from the template first. Pass any generated or user-supplied cell through `tr '\t\n\r' '   '` so it stays one cell on one line, and prefix a cell that starts with `=`, `+`, `-`, or `@` with a single quote so spreadsheets do not run it as a formula.
 
 Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. For loop runs, one row per iteration. Skip the trivial and self-evident.
 
@@ -52,7 +52,7 @@ Commit it only when the work is ambitious enough that a reviewer needs the trail
 ## Rules
 
 - Append-only. A wrong call gets a new row that supersedes it. Never edit or delete history.
-- Prefer evidence produced by committed scripts over hand-made one-offs (the [Encode Lessons in Structure](../jimmy/references/principles/encode-lessons-in-structure.md) principle).
+- Prefer evidence that resolves (a commit, a file, a command anyone can rerun) over a description of it.
 
 ## Audit the log against the transcript
 
