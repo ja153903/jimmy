@@ -19,11 +19,17 @@ The lead inspects, implements one solution, verifies, and reviews the diff. For 
 - [Perf issue](playbooks/perf-issue.md) for measured slowness.
 - [Skill authoring](playbooks/authoring-a-skill.md) for SKILL.md edits.
 
-Use [architect](../architect/SKILL.md) for unclear ownership or consequential interface choices. Compare short sketches before implementing once. Use [swarm](../../docs/efficiency.md#swarm) or [arena](../../docs/efficiency.md#arena) only for their escalation triggers or an explicit request. Apply the task-wide budgets in efficiency across these workflows.
+Use [design choices](#design-choices) for unclear ownership or consequential interface choices. Use [swarm](../../docs/efficiency.md#swarm) or [arena](../../docs/efficiency.md#arena) only for their escalation triggers or an explicit request. Apply the task-wide budgets in efficiency across these workflows.
 
 Read the [review policy](../../docs/review.md) during planning and satisfy its [delivery requirements](../../docs/review.md#delivery) before reporting implementation complete or pushing, including local-only work. When independent review is required, open [interrogate](../interrogate/SKILL.md) and follow it directly. Before changing a retry, identity, ownership, permission, or cancellation guard, derive the [behavioral contract](../../docs/verification.md#behavioral-contract) and its paired cases.
 
 When PR delivery is in scope, follow [Opening a PR](playbooks/opening-a-pr.md) before publishing.
+
+## Design choices
+
+Use this before an expensive-to-reverse ownership, interface, or data-model change. A file or function boundary alone does not need it, and an established design needs none. Ground only the relevant ownership, callers, and constraints, reusing existing findings. State the decision, then sketch at most two viable shapes, each with its public interface, data ownership, and tradeoffs. Choose against the acceptance criteria and implement one. Do not build full competing implementations to compare signatures or module placement.
+
+Use a focused experiment for uncertainty sketches cannot answer. Use [arena](../../docs/efficiency.md#arena) only when competing implementations are justified or requested. Stop at the sketch only when the user asked for a design checkpoint. If evidence invalidates the chosen design, revise the affected decision; do not restart exploration. Report the chosen shape, the material tradeoff, and verification.
 
 ## Working with the user
 
@@ -39,8 +45,8 @@ When writing or reshaping code, apply [Functional Composition](references/princi
 
 ## Verification
 
-During planning for any behavioral change, read and apply [verification planning](../../docs/verification.md#verification-planning), including [network failure and recovery](../../docs/verification.md#network-failure-and-recovery) for network-dependent journeys. When it requires a generator, open and follow that skill's SKILL.md directly: [create-verification-skill](../verification-skill/SKILL.md#create) for a journey without a repeatable real-app check, [create-formal-verification-skill](../formal-verification/SKILL.md#create) for harmful orderings tests leave uncovered, or [maintain-formal-verification-skill](../formal-verification/SKILL.md#maintain) when covered code has drifted. Formal verification needs a concrete uncovered ordering, not a topic: choose one valuable property, state the bounds, and prove the check catches a broken variant. For TLA+ results, use [Statechart](../formal-verification/SKILL.md#statechart) to explain behavior and counterexamples.
+During planning for any behavioral change, read and apply [verification planning](../../docs/verification.md#verification-planning), including [network failure and recovery](../../docs/verification.md#network-failure-and-recovery) for network-dependent journeys.
 
 Large migrations can use [figure-it-out](playbooks/figure-it-out.md); rebuilding recent context across chats uses [recall](playbooks/recall.md); sustained autonomous work can use [autonomous run](playbooks/autonomous-run.md) or [orchestrate](playbooks/orchestrate.md). These routes retain the available capabilities, task-wide budgets, and user authorization.
 
-Verify the actual artifact. Record the contract, checks, and reviews in the [evidence block](../../docs/verification.md#evidence-records) for the delivered tree. Report PASS, ISSUES, or BLOCKED, the outcome, commands and observed results, and any unresolved limit. Also report the review trigger decision and how independent review ran (or that it is missing), and, for ordering, retry, ownership, or shared-state changes, whether formal verification would add coverage and why. Do not claim measured performance improvements without measurement.
+Verify the actual artifact. Record the contract, checks, and reviews in the [evidence block](../../docs/verification.md#evidence-records) for the delivered tree. Report PASS, ISSUES, or BLOCKED, the outcome, commands and observed results, and any unresolved limit. Also report the review trigger decision and how independent review ran (or that it is missing). Do not claim measured performance improvements without measurement.

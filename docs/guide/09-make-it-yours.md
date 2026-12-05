@@ -1,24 +1,8 @@
 # Make it yours
 
-jimmy is one person's style. The playbooks, routing, and model roles underneath it work just as well with yours. This page covers generating a personal mode, capturing lessons from a session, fixing the repo so agents stop repeating mistakes, authoring a focused skill, and testing a skill change before you trust it.
+jimmy is one person's style. The playbooks, routing, and model roles underneath it work just as well with yours. This page covers capturing lessons from a session, fixing the repo so agents stop repeating mistakes, authoring a focused skill, and testing a skill change before you trust it.
 
 Start smaller than you think. You don't need many skills on day one, or even this whole plugin. Prompt plainly, watch where agents fail, and add a skill or a check when the same failure shows up twice.
-
-## Generate your own mode with `/reflect`
-
-```text
-/reflect
-```
-
-You don't describe your style, because [`/reflect`](../../skills/reflect/SKILL.md#automate-me) reads it out of your history. It mines your recent transcripts in the active workspace for repeated preferences, in how you like replies, delegation, verification, code, prose, and process, then asks you which patterns are really you. It drafts a `<your-name>-mode/SKILL.md` in a discoverable skill directory through an available skill creator, runs the draft through [the unslop pass in `/technical-writing`](../../skills/technical-writing/SKILL.md#cut-ai-tells-unslop), and opens a PR from a worktree so you review it like any other change.
-
-Run it again whenever your habits drift:
-
-```text
-/reflect update my mode skill with everything since its last edit
-```
-
-Update mode mines only the history since the skill last changed. It keeps rules you haven't contradicted, revises the ones with new evidence, and adds sections only for new patterns.
 
 ## Capture a session's lessons with `/reflect`
 
@@ -47,7 +31,7 @@ Human review isn't on the list. A reviewer who must catch the same mistake on ev
 
 It reads recent commits, reverts, review comments, and comments that explain workarounds, then groups the mistakes into classes. A class counts once it has happened twice. It fixes the most frequent classes one commit each, at the highest level that works, and proves each new check fails on a real past mistake. It also keeps a table in the agent instruction file that pairs each rule with what enforces it, so a rule that nothing enforces shows up as a repeat. The reply lists each class with its evidence, the level chosen, and why a higher level didn't work.
 
-Run it with no argument and it finds the classes from history on its own. `/reflect` and `/correct` split the work. `/reflect` improves skills from one session. `/correct` changes the repo so a mistake class can't come back. Pair it with `/architect` when the fix is a new boundary. [Run many projects in parallel](./07-overnight.md#run-many-projects-in-parallel) has a prompt that does both across a whole repo.
+Run it with no argument and it finds the classes from history on its own. `/reflect` and `/correct` split the work. `/reflect` improves skills from one session. `/correct` changes the repo so a mistake class can't come back. Ask `/jimmy` for a design step when the fix is a new boundary. [Run many projects in parallel](./07-overnight.md#run-many-projects-in-parallel) has a prompt that does both across a whole repo.
 
 ## Author a focused skill
 
@@ -58,8 +42,6 @@ When you already know the workflow you want to capture:
 ```
 
 Writing a skill matches the [Authoring or modifying a skill playbook](../../skills/jimmy/playbooks/authoring-a-skill.md), which routes through an available skill creator, validates the frontmatter and links, and ships the result through the Opening a PR playbook. Agent-facing prose has a higher bar than human prose, because an unhelpful sentence becomes an instruction some future agent follows. Let the playbook hold that bar rather than writing a `SKILL.md` freehand.
-
-Two special cases have their own generators. A skill that must drive your app and prove behavior is a verification skill, so use [`/verification-skill`](../../skills/verification-skill/SKILL.md#create) and [`/verification-skill`](../../skills/verification-skill/SKILL.md#maintain) instead. A skill that checks a property of your code with a model checker, a proof, or another verifier is a formal verification skill, so use [`/formal-verification`](../../skills/formal-verification/SKILL.md#create) and [`/formal-verification`](../../skills/formal-verification/SKILL.md#maintain). [Verify and ship](./06-verify-and-ship.md#prove-a-property-with-a-formal-verification-skill) covers both kinds.
 
 ## Write docs to a standard with `/technical-writing`
 

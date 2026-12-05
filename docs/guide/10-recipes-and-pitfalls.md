@@ -18,7 +18,7 @@ Mechanics first, history second. Each skill's report tells you which sources it 
 /jimmy read this thread. restate the underlying issue in your own words, in plain english. don't change any code yet.
 ```
 
-A misreading shows up in the restatement, where it costs one message to correct. Keep your own theory to yourself until the agent has stated its own. `/ketchup` asks for the restatement alone, with no playbook.
+A misreading shows up in the restatement, where it costs one message to correct. Keep your own theory to yourself until the agent has stated its own.
 
 ## Prototype before you pick
 
@@ -71,18 +71,10 @@ The qualifiers do real work. "don't change anything yet" keeps it read-only, and
 ## Repro and fix a report with proof
 
 ```text
-/jimmy repro this with /verify-<app>. if it repros on main, fix it and show me a video as proof.
+/jimmy repro this in the running app. if it repros on main, fix it and show me a video as proof.
 ```
 
 "if it repros on main" lets the run stop early when the bug is already gone. The video lets you check the fix before you read the diff.
-
-## Prove a property tests rarely reach
-
-```text
-/formal-verification the retry queue. a message must never be delivered twice.
-```
-
-You get one property checked in every case within a stated scope, a counterexample in your code's terms if the code already breaks it, and a project skill the next agent runs on any change to that code.
 
 ## Vet a number before you post it
 
@@ -137,30 +129,28 @@ You rarely need more words. You need the right name, and [the principles page](.
 ## Get the reply in plain words
 
 ```text
-/ketchup
+say that again in plain words. no jargon, shorter.
 ```
 
-That's the whole prompt. [`/ketchup`](../../skills/ketchup/SKILL.md#plain) restates the last message like one human talking to another, no jargon, shorter. Use it when a reply is technically thorough and you still don't know what it said.
+That's the whole prompt. Use it when a reply is technically thorough and you still don't know what it said.
 
 ## Catch up on a chat you left running
 
 ```text
-/ketchup
+catch me up. what changed since my last message, and what's waiting on me? don't change anything.
 ```
 
-[`/ketchup`](../../skills/ketchup/SKILL.md) tells you in plain words what changed since your last message, then lists each call waiting on you with its pick, evidence, and risk. It changes nothing while it reports.
-
-To watch the catch-up instead, run [`/ketchup`](../../skills/ketchup/SKILL.md#video). It shows what happened in a short subtitled video of slides, and lists the calls waiting on you as text under it.
+Ask for each waiting call with your pick, the evidence, and the risk, so you can decide from the reply alone.
 
 ## The pitfalls
 
-- **Enumerating skills in the prompt.** "use /how then /architect then arena" reorders steps the playbook already sequences. State the goal and constraints. Name a skill only to override a default.
+- **Enumerating skills in the prompt.** "use /how then /why then arena" reorders steps the playbook already sequences. State the goal and constraints. Name a skill only to override a default.
 - **A vague finish condition.** "make it better" gives an autonomous run nothing to check. Give a command or artifact that can pass or fail.
 - **Leading with your theory of the cause.** The agent searches wherever you pointed. Ask it to restate the problem first, then share your hunch.
-- **Taking the first design.** One attempt locks in the first shape the model thought of. Ask for prototypes or `/architect` and pick from evidence.
+- **Taking the first design.** One attempt locks in the first shape the model thought of. Ask for prototypes or a design step and pick from evidence.
 - **Polishing an abstract plan.** Adversarial review of a plan with no code behind it invents risks that will never happen. Settle the open questions with prototypes, then review what got built.
 - **Parallel agents in one worktree.** They overwrite each other, and nobody can tell which agent changed what. Run them as cloud agents, or say "own worktree per attempt".
-- **Looping before you trust the loop.** A loop that can't verify its own work only makes unchecked work faster. Get the verification skill working first.
+- **Looping before you trust the loop.** A loop that can't verify its own work only makes unchecked work faster. Get a repeatable check of the real app working first.
 - **Trusting an unvetted number.** A warm cache or a skipped code path can fake a speedup. Run the benchmark checklist before the number goes anywhere.
 - **Correcting the same mistake by hand.** A correction in chat helps one run. `/correct` fixes the repo so no later run repeats it.
 - **Using arena for coverage.** arena repeats one design or code brief, then picks a base and grafts the best parts. swarm partitions slices or declared race arms and aggregates one report.

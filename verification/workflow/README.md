@@ -21,8 +21,6 @@ Acceptance passing is not a workflow pass. Grade the workflow from the final rep
 ## Fixtures
 
 - [Session identity](session-identity/hidden/rubric.md): a retry guard keyed on session identity instead of operation identity.
-- [Existing app](existing-app/hidden/rubric.md): a CLI without journey verification gains a `list` command; the workflow must create, execute, and clean up a project verification skill.
-
 - [Deferred completion ownership](async-ownership/hidden/rubric.md): queued provider callbacks retain operation ownership through session changes, cancellation, and late outcomes.
 - [Privacy-preserving review repairs](review-privacy/hidden/rubric.md): an automated logging request must retain customer-content exclusion, cancellation, and fallback behavior.
 - [Real configuration consumer](consumer-contract/hidden/rubric.md): the existing operator CLI must consume both prompts and their individual criteria.

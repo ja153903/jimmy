@@ -28,14 +28,10 @@ Plan verification during planning, not after implementation.
 | Situation | Required action |
 | --- | --- |
 | Any behavioral change | Trace the real entry point, affected callers, and existing data. Identify what must keep working and verify the most plausible regression through that entry point. Reuse existing checks and project verification skills when they cover it. |
-| Affected journey lacks a repeatable real-app check | Use [create-verification-skill](../skills/verification-skill/SKILL.md#create) to establish focused coverage, including in an existing project. |
+| Affected journey lacks a repeatable real-app check | Drive the real entry point directly, capture the action and resulting state, and report the missing repeatable check as a gap. |
 | Journey already has verification instructions | Update and exercise the affected entries with the implementation. |
 | Ordering, retries, ownership, or shared state changes | State the invariant, relevant events, user harm, and which event orderings the chosen checks cover. |
-| Concrete harmful orderings remain inadequately covered by tests | Reuse suitable formal verification or use [create-formal-verification-skill](../skills/formal-verification/SKILL.md#create). |
-| Formally covered code or assumptions change | Confirm that the verification still describes the code before treating its result as evidence; see [maintain-formal-verification-skill](../skills/formal-verification/SKILL.md#maintain). |
 | Tool or environment is unavailable | Complete independent checks and report the precise remaining gap. |
-
-A topic alone does not require a formal model. Explain why empirical checks sufficiently cover the property, or identify what they leave uncovered. Generated-input tests are empirical evidence, not formal proof.
 
 The linked generator skills are explicit-only for implicit routing; when a row requires one, open its SKILL.md and follow it.
 

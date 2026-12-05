@@ -1,13 +1,17 @@
 ---
 name: pr-review
-description: Review a PR, branch, or final implementation diff for correctness and concrete maintainability costs, with evidence, composition checks, and explicit verification limits.
+description: Review a PR, branch, or final implementation diff for correctness and concrete maintainability costs, with evidence, composition checks, and explicit verification limits; or, in Blast radius mode, find what a change breaks elsewhere and prove the fact its safety rests on. Use for PR review, "blast radius of X", or "what could this break".
 ---
 
 # PR review
 
+Pick the mode. **Review** (default) returns findings on a PR, branch, or diff. **Blast radius** when the user asks what a change could break elsewhere, or about a small diff they don't trust yet.
+
+## Review
+
 Return actionable findings and an honest account of coverage. Use this procedure for requested reviews and the lead's final implementation review. A standalone review produces findings without repairs. An implementation review retains its authority to fix in-scope violations.
 
-## Establish the review contract
+### Establish the review contract
 
 Apply the shared [review policy](../../docs/review.md), [verification evidence](../../docs/verification.md), and [efficiency rules](../../docs/efficiency.md). Preserve explicitly configured review limits and host model preferences. A findings-only review defaults to static inspection unless the user authorizes execution. Carry command limits, review scope, and authorized writes into reviewer briefs. Review preferences do not weaken required implementation checks.
 
@@ -15,7 +19,7 @@ Identify the target, base, head, and intended behavior from the request, PR desc
 
 Record commit IDs and relevant working-tree state. For local and implementation reviews, inspect the complete final diff, including staged, unstaged, untracked, and delegated changes. Distinguish local changes from the published PR. Do not silently review a stale head or omit an untracked implementation file.
 
-## Inspect behavior and consequences
+### Inspect behavior and consequences
 
 Trace affected callers, contracts, ownership, and state transitions beyond the changed lines. Identify regressions introduced or exposed by the change. Report unrelated pre-existing problems separately only when material, with their provenance.
 
@@ -25,7 +29,7 @@ Scale depth to the affected behavior. For permissions, migrations, retries, iden
 
 Record whether [review policy](../../docs/review.md) requires independent review and why. When triggered, use [interrogate](../interrogate/SKILL.md) under the same scope and evidence standard. Another pass by the same agent is not independent. Report unavailable required independence without claiming review completion.
 
-## Check composition and engineering taste
+### Check composition and engineering taste
 
 Apply repository rules and [Functional Composition](../jimmy/references/principles/functional-composition.md). Record a relevant file or symbol and result for each area, or a concrete reason it does not apply:
 
@@ -40,7 +44,7 @@ Enforce engineering taste when it follows an applicable rule or has a concrete m
 
 Do not flag equivalent loop styles, naming preferences, file length alone, or hypothetical future flexibility. Do not demand a rewrite merely because another design is possible. A minor rule violation is not automatically a blocker. Companion review lenses do not lower this evidence bar or override the findings filter.
 
-## Assess verification
+### Assess verification
 
 Inspect tests for the changed behavior, boundary cases, and meaningful failure paths. Check whether assertions would detect the claimed regression. Passing tests alone do not establish correctness.
 
@@ -48,7 +52,7 @@ Identify applicable existing lint, type, and architecture checks from repository
 
 Record executed commands, working directory, scope, reviewed input state, and observed results. Distinguish checks you ran from author claims and existing CI evidence. Reuse evidence only while relevant inputs remain unchanged. Missing, unavailable, or prohibited checks are gaps, not passes. Do not label failures pre-existing without baseline evidence.
 
-## Validate and prioritize findings
+### Validate and prioritize findings
 
 Check each candidate against actual code and reachable callers. Merge duplicate root causes. Each finding includes:
 
@@ -61,7 +65,7 @@ Use repository severity conventions. Otherwise use P0 for an immediate critical 
 
 Apply the findings filter. Under `correctness`, omit taste-only findings. Under `all`, require the same concrete cost or repository rule for maintainability feedback. Discard subjective preferences and unsupported speculation. Keep material unresolved security, migration, concurrency, or data-loss risks visible with the exact missing evidence. Do not present those risks as confirmed defects.
 
-## Complete the review
+### Complete the review
 
 Recheck fixes and affected behavior after authorized edits. Refresh the relevant diff and evidence after head, base, or working-tree changes. Do not restart an entire panel unless the change warrants it.
 
@@ -78,11 +82,9 @@ An empty findings list is valid. Say "no findings" within the reviewed scope and
 
 A verdict does not authorize source repairs, commits, pushes, GitHub comments, formal approval, CI retries, monitoring, or merging. Perform those actions only when separately authorized by the task.
 
-Adapted from [figma/jimmy PR review](https://github.com/figma/jimmy/blob/1a941381334cf8683a4e0814fc759baf0e873852/skills/pr-review/SKILL.md). The package retains the upstream MIT license in [LICENSE](../../LICENSE).
-
 ## Blast radius
 
-Find what a change breaks somewhere else, before it ships. Use for "blast radius of X", "what could this break", or reviewing a small diff you don't trust yet.
+Find what a change breaks somewhere else, before it ships.
 
 Companion to `how` and `why`. `how` tells you what the code does. `why` tells you why it's shaped that way. Blast radius tells you what it breaks somewhere else.
 
@@ -124,3 +126,5 @@ Step 4 is usually one small script that imports the same library the app ships a
 Write it through the unslop pass in [technical-writing](../technical-writing/SKILL.md#cut-ai-tells-unslop), cite real code, and strip anything private before it goes anywhere public.
 
 **Reply:** the writeup above, with the one safety fact either proven or marked unproven.
+
+Adapted from [figma/jimmy PR review](https://github.com/figma/jimmy/blob/1a941381334cf8683a4e0814fc759baf0e873852/skills/pr-review/SKILL.md). The package retains the upstream MIT license in [LICENSE](../../LICENSE).

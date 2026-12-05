@@ -1,26 +1,26 @@
 # Design before you write code
 
-One attempt at a hard design locks in the first shape the model thought of. `/architect` settles types and boundaries before implementation. arena runs several attempts at the same brief and merges the best parts. `/interrogate` has other models try to break the result. When the job is coverage rather than design synthesis, swarm fans out slices or races and aggregates their results.
+One attempt at a hard design locks in the first shape the model thought of. Asking `/jimmy` to design first settles types and boundaries before implementation. arena runs several attempts at the same brief and merges the best parts. `/interrogate` has other models try to break the result. When the job is coverage rather than design synthesis, swarm fans out slices or races and aggregates their results.
 
 The two most common design mistakes are taking the agent's first design and polishing a plan that no code has tested. This page fixes both. You plan through code. Prototypes answer the open questions, a README or tutorial sets the target, and the written plan comes last.
 
-![Three robots draft competing bridge models at their own tables under /architect, arena, and /interrogate panels, while a judge robot with a clipboard inspects skeptically.](./images/design.jpg)
+![Three robots draft competing bridge models at their own tables under design, arena, and /interrogate panels, while a judge robot with a clipboard inspects skeptically.](./images/design.jpg)
 
-## Settle the shape with `/architect`
-
-```text
-/architect design the import pipeline before writing any code. i care most about how callers use it.
-```
-
-[`/architect`](../../skills/architect/SKILL.md) grounds itself first, running `/how` over the code the design touches and `/why` when it moves ownership or layers. Then it runs arena to produce competing design sketches, with the caller's usage written first in each, followed by types, signatures, and a module map.
-
-By default it proceeds straight from the synthesized design into implementation. If you want to see the design first, say so:
+## Settle the shape first
 
 ```text
-/architect with checkpoint. stop and show me before implementing.
+/jimmy design the import pipeline before writing any code. i care most about how callers use it.
 ```
 
-The design isn't sacred once code starts. If implementation shows the same workaround in unrelated places, or types that only compile with `any` or forced casts, `/architect` treats that as proof the design is wrong. It scraps the sketch and starts over instead of patching around it.
+Jimmy's [design choices](../../skills/jimmy/SKILL.md#design-choices) step grounds the ownership, callers, and constraints the decision touches. Then it sketches at most two shapes, each with its public interface, data ownership, and tradeoffs, picks one, and implements it. It reaches for arena only when sketches and a small experiment can't settle the question.
+
+By default it proceeds straight from the chosen sketch into implementation. If you want to see the design first, say so:
+
+```text
+/jimmy design this with a checkpoint. stop and show me before implementing.
+```
+
+The design isn't sacred once code starts. If evidence shows the chosen shape is wrong, jimmy revises the affected decision instead of patching around it.
 
 ## Fan out attempts with arena
 
@@ -80,10 +80,10 @@ Never take the first design. Ask for a few, and pick from evidence you can see:
 
 The [Prototype playbook](../../skills/jimmy/playbooks/prototype.md) builds throwaway sketches in a scratch directory, puts the variants behind one switcher, drives each one, and captures screenshots or timings. It also works for behavior and algorithms, not just UI. Prototypes are planning with code. They let the agent answer its own open questions by running something instead of asking you, and they leave room for an option you wouldn't have thought of.
 
-The same idea scales up to a real design. Pair `/architect` with prototypes and keep a review gate:
+The same idea scales up to a real design. Pair the design step with prototypes and keep a review gate:
 
 ```text
-/jimmy we need rate limiting for external webhooks. /architect it first, and answer open questions with prototypes. let me review before proceeding.
+/jimmy we need rate limiting for external webhooks. design it first, and answer open questions with prototypes. let me review before proceeding.
 ```
 
 Don't spend adversaries on an abstract plan. `/interrogate` drops every finding a run does not prove, so a plan with no code behind it gives them little to break. Let prototypes settle the questions, then review what got built.
@@ -121,13 +121,13 @@ For a migration, state the bar in the prompt:
 You might be wondering whether every change needs this. No. Most changes need none of it. A rough ladder:
 
 - A small, finished change you're unsure about needs `/interrogate` alone.
-- A change that crosses function boundaries or moves ownership earns `/architect`, which brings arena with it.
+- A change that crosses function boundaries or moves ownership earns a design step: two short sketches, then one implementation.
 - A standalone decision where independent attempts would help, like naming, formats, or an algorithm, is arena directly.
 - A coverage matrix, set of parallel checks, or race with declared arms is swarm.
 - An open question you could answer by running something, like a layout, a timing, or an approach, gets a prototype, not a debate.
-- A contested design that's expensive to reverse gets `/architect`, then `/interrogate` before shipping.
+- A contested design that's expensive to reverse gets a design step, then `/interrogate` before shipping.
 - Work that spans several PRs gets a plan, written after the design settles.
 
-`/jimmy` already applies this ladder. Boundary-crossing work triggers `/architect` on its own, so you reach for these directly mainly when you want more or less scrutiny than the default.
+`/jimmy` already applies this ladder. Boundary-crossing work triggers the design step on its own, so you reach for these directly mainly when you want more or less scrutiny than the default.
 
 Next: [Build and clean the change](./05-build-and-clean.md).

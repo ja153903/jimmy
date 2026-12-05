@@ -1,6 +1,0 @@
-{
-  "name": "notebook",
-  "version": "1.0.0",
-  "type": "module",
-  "bin": { "notebook": "./notebook.js" }
-}

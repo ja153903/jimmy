@@ -63,7 +63,7 @@ For a noisy report, such as a long thread or a vague bug, make the restatement t
 /jimmy read this thread. restate the underlying issue in your own words, in plain english. don't change any code yet.
 ```
 
-A misreading shows up in the restatement, before any code exists. Correct it there, and it costs you one message instead of one wrong fix. For the restatement alone, with no playbook, run [`/ketchup`](../../skills/ketchup/SKILL.md#their-goals). It restates what the agent thinks your goals are and what problem you're trying to solve.
+A misreading shows up in the restatement, before any code exists. Correct it there, and it costs you one message instead of one wrong fix.
 
 ## Follow up short
 
@@ -121,9 +121,9 @@ When you step away, say what done means and go:
 /jimmy im stepping away. keep going until the migration check reports zero old callers. log your decisions.
 ```
 
-Work you'll review later routes through [figure-it-out](../../skills/jimmy/playbooks/figure-it-out.md), which designs the run's phases and keeps a [`/show-me-your-work`](../../skills/show-me-your-work/SKILL.md) decision log. [Run work while you sleep](./07-overnight.md) covers the full overnight contract.
+Work you'll review later routes through [figure-it-out](../../skills/jimmy/playbooks/figure-it-out.md), which designs the run's phases and keeps a decision log. [Run work while you sleep](./07-overnight.md) covers the full overnight contract.
 
-**Pitfall:** don't enumerate skills in your prompt ("use /how, then /architect, then arena..."). The playbook already sequences them, and a hand-written sequence usually reorders or drops steps the playbook would have kept. Name a skill only when you want to override a specific choice.
+**Pitfall:** don't enumerate skills in your prompt ("use /how, then /why, then arena..."). The playbook already sequences them, and a hand-written sequence usually reorders or drops steps the playbook would have kept. Name a skill only when you want to override a specific choice.
 
 Read [`jimmy`](../../skills/jimmy/SKILL.md) itself for the full routing rules.
 

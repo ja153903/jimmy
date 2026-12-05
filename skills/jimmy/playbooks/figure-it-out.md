@@ -21,7 +21,7 @@ Present the framing and tradeoffs before committing to a long run. Reversible wo
 Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first. Scaffold and verification come before features (the [Foundational Thinking](../references/principles/foundational-thinking.md) principle).
 
 - Build the verification harness before the work, with the baseline captured from the pre-change state, so the check reads as "old value vs new value".
-- For one-way-door design decisions, use the **architect** skill to compare short sketches; use [arena](../../../docs/efficiency.md#arena) only when an experiment cannot resolve the uncertainty. Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the [Laziness Protocol](../references/principles/laziness-protocol.md) principle).
+- For one-way-door design decisions, use [design choices](../SKILL.md#design-choices) to compare short sketches; use [arena](../../../docs/efficiency.md#arena) only when an experiment cannot resolve the uncertainty. Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the [Laziness Protocol](../references/principles/laziness-protocol.md) principle).
 - Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (the [Separate Before Serializing Shared State](../references/principles/separate-before-serializing-shared-state.md) principle). Don't over-fan. Inherit the parent model by default; use model or reasoning overrides only when the current delegation tool supports them.
 - Write the designed phase list down. That list is what the human reviews.
 
@@ -37,7 +37,7 @@ Each unit is an experiment. State the hypothesis, make the smallest change, meas
 
 ##### Phase D: Keep the audit trail
 
-Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR. The trail plus the diff is what lets the human come back and trust the work.
+Keep an append-only decision log, one line per decision with what, why, evidence (a commit, path, or command), and result. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR. The trail plus the diff is what lets the human come back and trust the work.
 
 ##### Phase E: Verify and hand back
 
