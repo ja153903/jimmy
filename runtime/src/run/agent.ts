@@ -1,5 +1,6 @@
 import { Duration, Effect, Result, Schema, SchemaIssue } from "effect"
 import { Contract, Finding, ScenarioEvidence } from "../gate/schema.ts"
+import { parseJson } from "../json.ts"
 import { runToExit } from "../process.ts"
 import type { AgentRole } from "./ledger.ts"
 
@@ -102,14 +103,6 @@ const Envelope = Schema.Struct({
   structured_output: Schema.optionalKey(Schema.Unknown)
 })
 const decodeEnvelope = Schema.decodeUnknownResult(Envelope)
-
-const parseJson = (text: string): Result.Result<unknown, string> => {
-  try {
-    return Result.succeed(JSON.parse(text))
-  } catch (error) {
-    return Result.fail(error instanceof Error ? error.message : String(error))
-  }
-}
 
 // The run's structured output, or why there is none. Never fails: an agent
 // that cannot be launched or answers badly is a ledger event, not a crash.
