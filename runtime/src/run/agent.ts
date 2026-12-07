@@ -75,6 +75,17 @@ export const agentSettings = (environment: AgentEnvironment) => ({
   }
 })
 
+// claude validates --json-schema in strict mode, which rejects prefixItems.
+// Effect emits it beside minItems for non-empty arrays, and minItems alone
+// still requires at least one item of the items type.
+const withoutPrefixItems = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutPrefixItems)
+  if (typeof value !== "object" || value === null) return value
+  return Object.fromEntries(Object.entries(value).flatMap(([key, child]) => (key === "prefixItems" ? [] : [[key, withoutPrefixItems(child)]])))
+}
+
+export const outputSchema = (schema: Schema.Top): string => JSON.stringify(withoutPrefixItems(Schema.toJsonSchemaDocument(schema).schema))
+
 const NEVER = ["Bash(git push:*)", "Bash(gh:*)"]
 const EDITS = ["Edit", "Write", "NotebookEdit"]
 
@@ -82,7 +93,7 @@ export const agentArgs = (environment: AgentEnvironment, launch: Launch): Readon
   "-p",
   "--session-id", launch.session,
   "--output-format", "json",
-  "--json-schema", JSON.stringify(Schema.toJsonSchemaDocument(launch.schema).schema),
+  "--json-schema", outputSchema(launch.schema),
   "--max-budget-usd", String(environment.budgetUsd),
   "--permission-mode", "auto",
   "--setting-sources", "",

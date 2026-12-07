@@ -207,6 +207,8 @@ describe("jimmy run, one tick at a time", () => {
       expect(flagValue(run.args, "--setting-sources")).toBe("")
       expect(flagValue(run.args, "--permission-mode")).toBe("auto")
       expect(run.args).toContain("--strict-mcp-config")
+      // claude's strict schema validation rejects prefixItems.
+      expect(flagValue(run.args, "--json-schema")).not.toContain("prefixItems")
       expect(run.args).toContain("Bash(git push:*)")
       const settings = JSON.parse(flagValue(run.args, "--settings") ?? "{}")
       expect(settings.sandbox).toMatchObject({ enabled: true, allowUnsandboxedCommands: false, network: { allowedDomains: [] } })
