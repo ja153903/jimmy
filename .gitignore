@@ -1,1 +1,4 @@
 node_modules/
+
+# jimmy run plans and ledgers kept out of the repository
+.jimmy/
