@@ -41,13 +41,24 @@ node src/cli.ts gate 42 --plan path/to/plan.yaml
 
 It observes the PR head, merge base, patch id, changed paths, and CI itself through git and `gh`, reads the PR's attestation block for the agent's evidence, and reports every failing rule at once. It never merges. Same exit codes. Every run prints what it could not observe yet: the review and challenge results come from the block until milestone 3 launches those runs, the plan file is trusted, and with an empty `target.required_checks` a required CI check that never reported is invisible to it.
 
-`jimmy run` (milestone 3a) shows what a run would do next:
+`jimmy run` (milestone 3b) runs one tick of a stacked plan:
 
 ```sh
-node src/cli.ts run path/to/plan.yaml --dry-run
+node src/cli.ts run path/to/plan.yaml --dry-run      # show each unit's next action; change nothing
+node src/cli.ts run path/to/plan.yaml                # run those actions once
+node src/cli.ts run path/to/plan.yaml --allow-domain registry.npmjs.org --budget-usd 5
 ```
 
-It requires the plan to pass `plan check --stack`, reads the run ledger beside the plan, looks up each started unit's PR, and prints every unit's next action, or why it waits, runs, or is blocked. It starts, pushes, and records nothing. Without `--dry-run` it exits 2 until milestone 3b.
+It requires the plan to pass `plan check --stack`, reads the run ledger beside the plan, looks up each started unit's PR, and computes every unit's next action. Without `--dry-run` it runs those actions, four at a time, records each outcome in the ledger, and exits. Run it again for the next step; milestone 3c adds the loop. A unit goes: start, contract and challenge (units with risk), implement, the runtime's own verify run, push, open the PR, review, attest, gate. It exits 2 if git, `gh`, or the ledger failed; an agent's failure is a ledger event, and two in a row block the unit.
+
+How it keeps agents from changing the outcome:
+
+- **Agents run in their own clones.** Each `claude -p` run gets a fresh repository under `${XDG_STATE_HOME:-~/.local/state}/jimmy/<plan>/`, made by fetching over `file://`, so it shares no files with your repository. The runtime takes back only the branch's commits, then inspects them in your repository.
+- **Agents run in Claude Code's sandbox.** Writes are confined to the clone, the network is closed except for `--allow-domain` hosts, there is no GitHub token in their environment, and they cannot read the ledger, the runtime's records, or common credential files (`~/.ssh`, `~/.config/gh`, `~/.aws`, `~/.npmrc`, and others). Plugins load from this repository only; your user and project settings, MCP servers, and CLAUDE.md files do not load. Reviewers and challengers cannot edit files.
+- **The runtime runs the checks.** After each implementation it runs the unit's `verify` commands at the committed head in a fresh clone, inside Anthropic's sandbox runtime (`srt`), with the same limits. Those results are the attested checks. A check that needs the network, or an interaction unit's `live` check, needs `--allow-domain`. A check that runs longer than `--check-timeout-seconds` (default 1200) fails, and an agent run is stopped after an hour.
+- **The runtime pushes and writes the PR.** It pushes with a lease against the head it last pushed, opens the PR, writes the attestation block, and records the block's digest. The gate holds if the PR body's block is not the one it wrote.
+
+Limits: a secret outside the denied paths is readable by agents, and the runtime pushes whatever an agent commits, so the review and the gate are what see a leaked file. Whether the macOS keychain is reachable from the sandbox is unverified. The review mode is always recorded as `static`, because the runtime cannot observe what a reviewer executed. Verify commands cannot write outside their checkout, so a tool that needs a cache in your home directory fails there.
 
 ## Roadmap
 
@@ -55,7 +66,7 @@ Each milestone is useful on its own.
 
 1. **`jimmy plan check`.** Done.
 2. **`jimmy gate <pr>`.** Done. Computes the runtime-owned attestation fields from git and the forge, and checks the merge gate. The Markdown autopilot uses it as its enforcer.
-3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap. Built in slices: 3a, the ledger, the reconciler, and `--dry-run`, is done; 3b adds the executors (worktrees, `claude -p`, pushes and PRs); 3c adds the loop and crash recovery.
+3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap. Built in slices: 3a, the ledger, the reconciler, and `--dry-run`, and 3b, the executors (sandboxed clones, `claude -p`, the runtime's own verify run, pushes, PRs, and attestation), are done; 3c adds the loop, a lock, and crash recovery.
 4. **Auto-merge.** Merge units the approved plan marks `auto`. This milestone adds a GitHub App identity for agents, so the operator's approval is enforced by the forge, not by a record an agent could write.
 
 ## Design
@@ -63,14 +74,14 @@ Each milestone is useful on its own.
 - **Pure core, effects at the edges.** Validation, derivation, and the gate are pure functions over parsed data, so every rule is a table-driven test. Reading files, hashing, git, and the forge sit at the edge as effects, and their results are plain data the rules take as input.
 - **Parse at the boundary.** `plan.yaml` is decoded strictly with Effect Schema into branded types. Unknown keys and malformed values stop at the door.
 - **A reconciler, not durable workflows.** `jimmy run` will read the ledger and the forge each tick, compute actions with a pure function, and run them. It holds no memory between ticks, so a crash recovers by running again, and a replan is just new input. Durable per-unit workflows were considered and deferred: replanning would have to rewrite workflows already in flight.
-- **The ledger.** `ledger.jsonl` beside the plan is the run's memory: append-only JSON lines, one event per line, such as `started`, `dispatched`, `implemented`, `pushed`, `review`, `gated`, or `blocked`. A unit is verified when the gate passed at the head the runtime last pushed. A line that does not decode stops the run instead of being skipped. An agent launch is recorded before it starts, so a crash leaves a trace. Each unit's `started` event carries a fingerprint of its definition; a changed unit, or events from another plan revision, hold the whole run, because replanning is not supported yet.
+- **The ledger.** `ledger.jsonl` beside the plan is the run's memory: append-only JSON lines, one event per line, such as `started`, `dispatched`, `implemented`, `checked`, `pushed`, `review`, `attested`, `gated`, or `blocked`. A unit is verified when the gate passed at the head the runtime last pushed. A line that does not decode stops the run instead of being skipped. An agent launch is recorded before it starts, so a crash leaves a trace. Each unit's `started` event carries a fingerprint of its definition and a digest of `plan.yaml`; an edited plan, a changed unit, or events from another plan revision hold the whole run, because replanning is not supported yet.
 - **Stack by verification.** A dependent starts once its dependency is verified, not as soon as it exists. That gives up some parallelism down a stack, but nothing pushes after verification, so no branch ever needs a restack. Merge a stack only after every unit is verified: merging a parent early retargets its dependents' PRs, and the run blocks them.
-- **Bounded loops.** Two contract challenges with issues, two fixes, three reviews without a verdict, two failures in a row of one agent role, or thirty gate runs waiting on CI block the unit for a human. A PR head the runtime did not push, a closed or draft PR, or a gate failure that CI cannot explain blocks it at once.
+- **Bounded loops.** Two contract challenges with issues, two fixes (for review findings, failing verify commands, or failed CI), two sandbox errors running verify at one head, three reviews without a verdict, two failures in a row of one agent role, or thirty gate runs waiting on CI block the unit for a human. A PR head the runtime did not push, a closed or draft PR, or a gate failure that CI cannot explain blocks it at once.
 - **Conservative by default.** When the runtime cannot prove something safe, it treats it as unsafe. For example, two `writes` globs count as overlapping unless they provably are not, including on case-insensitive filesystems.
 
 ## Develop
 
-Requires Node 26, which runs the TypeScript sources directly, and pnpm. `jimmy gate` also needs git 2.40 or later and an authenticated `gh`.
+Requires Node 26, which runs the TypeScript sources directly, and pnpm. `jimmy gate` and `jimmy run` also need git 2.40 or later and an authenticated `gh`; `jimmy run` needs the `claude` CLI. The tests run the real sandbox runtime, which on macOS uses `sandbox-exec`.
 
 ```sh
 pnpm install

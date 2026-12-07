@@ -31,10 +31,10 @@ export type GateResult =
 
 // Reads the plan, the PR, and git in the current directory, then applies the
 // gate. Observation happens here; every decision is in rules.ts.
-export const runGate = (number: number, planPath: string, mode: GateMode) =>
+export const runGate = (number: number, planPath: string, mode: GateMode, directory = ".") =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const cwd = path.resolve(".")
+    const cwd = path.resolve(directory)
     const loaded = yield* loadPlan(planPath)
     const { plan } = loaded
     const requiredChecks = plan.target.required_checks.length

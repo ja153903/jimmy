@@ -10,9 +10,18 @@ export class ProcessFailed extends Data.TaggedError("ProcessFailed")<{
   readonly reason: string
 }> {}
 
-export type RunOptions = { readonly cwd?: string; readonly stdin?: Uint8Array }
+export type RunOptions = {
+  readonly cwd?: string
+  readonly stdin?: Uint8Array
+  // Replaces the inherited environment when set, so a variable can be removed.
+  readonly env?: Readonly<Record<string, string>>
+}
 
-export const run = (command: string, args: ReadonlyArray<string>, options: RunOptions = {}) => {
+export type Finished = { readonly exitCode: number; readonly stdout: Buffer; readonly stderr: string }
+
+// Runs a program to completion whatever its exit code. Fails only when it
+// cannot be spawned.
+export const runToExit = (command: string, args: ReadonlyArray<string>, options: RunOptions = {}) => {
   const label = [command, ...args].join(" ")
   return Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -20,8 +29,8 @@ export const run = (command: string, args: ReadonlyArray<string>, options: RunOp
       ChildProcess.make(command, args, {
         cwd: options.cwd,
         // Never wait on a credential prompt.
-        env: { GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" },
-        extendEnv: true,
+        env: { ...options.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" },
+        extendEnv: options.env === undefined,
         stdin: options.stdin === undefined ? "ignore" : { stream: Stream.make(options.stdin) }
       })
     )
@@ -29,15 +38,23 @@ export const run = (command: string, args: ReadonlyArray<string>, options: RunOp
       [Stream.runCollect(handle.stdout), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode],
       { concurrency: "unbounded" }
     )
-    if (exitCode !== ChildProcessSpawner.ExitCode(0)) {
-      return yield* new ProcessFailed({ command: label, reason: `exit ${exitCode}: ${stderr.trim()}` })
-    }
-    return Buffer.concat(stdout)
+    return { exitCode: Number(exitCode), stdout: Buffer.concat(stdout), stderr } satisfies Finished
   }).pipe(
     Effect.scoped,
     Effect.catchTag("PlatformError", (error) => Effect.fail(new ProcessFailed({ command: label, reason: error.message })))
   )
 }
+
+export const run = (command: string, args: ReadonlyArray<string>, options: RunOptions = {}) =>
+  runToExit(command, args, options).pipe(
+    Effect.flatMap((finished) =>
+      finished.exitCode === 0
+        ? Effect.succeed(finished.stdout)
+        : Effect.fail(
+            new ProcessFailed({ command: [command, ...args].join(" "), reason: `exit ${finished.exitCode}: ${finished.stderr.trim()}` })
+          )
+    )
+  )
 
 export const runText = (command: string, args: ReadonlyArray<string>, options: RunOptions = {}) =>
   run(command, args, options).pipe(Effect.map((bytes) => new TextDecoder().decode(bytes)))

@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Console, Effect, Path } from "effect"
+import { Console, Effect, FileSystem, Path } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { formatGate } from "./gate/report.ts"
 import { runGate } from "./gate/run.ts"
+import { runContext } from "./run/context.ts"
+import { runTick } from "./run/execute.ts"
 import { readLedger } from "./run/ledger.ts"
 import { observeForge } from "./run/observe.ts"
 import { reconcile } from "./run/reconcile.ts"
 import { formatRun } from "./run/report.ts"
 import { derivePlan } from "./plan/derive.ts"
-import { loadPlan, readSpecFile } from "./plan/load.ts"
+import { loadPlan, PlanUnreadable, readSpecFile, sha256Hex } from "./plan/load.ts"
 import { formatFailures, formatPass } from "./plan/report.ts"
 import { validatePlan, type Mode } from "./plan/validate.ts"
 
@@ -67,22 +69,43 @@ const gate = Command.make(
   ({ pr, plan, stack }) => gatePullRequest(pr, plan, stack)
 )
 
-// Stack mode only: every unit has at most one dependency.
-const runPlan = (planPath: string, dryRun: boolean) =>
+type RunOptions = {
+  readonly dryRun: boolean
+  readonly allowDomains: ReadonlyArray<string>
+  readonly budgetUsd: number
+  readonly checkTimeoutSeconds: number
+}
+
+// Stack mode only: every unit has at most one dependency. Without --dry-run,
+// one tick: every action the reconciler names runs once.
+const runPlan = (planPath: string, options: RunOptions) =>
   Effect.gen(function* () {
-    if (!dryRun) return yield* reportError("jimmy run executes actions from milestone 3b; use --dry-run")
     const path = yield* Path.Path
+    const fs = yield* FileSystem.FileSystem
     const loaded = yield* loadPlan(planPath)
     const { plan } = loaded
-    const failures = validatePlan(plan, yield* readSpecFile(loaded), { draft: false, stack: true })
+    const spec = yield* readSpecFile(loaded)
+    const failures = validatePlan(plan, spec, { draft: false, stack: true })
     if (failures.length > 0) {
       yield* Console.log(formatFailures(failures))
       return yield* setExitCode(EXIT.failures)
     }
-    const events = yield* readLedger(path.join(loaded.planDir, "ledger.jsonl"))
-    const pullRequests = yield* observeForge(plan, events)
-    yield* Console.log(formatRun(`${plan.id}@${plan.revision}`, reconcile({ plan, events, pullRequests }), dryRun))
-    return yield* setExitCode(EXIT.pass)
+    const planDigest = sha256Hex(yield* fs.readFile(planPath).pipe(Effect.mapError((error) => new PlanUnreadable({ path: planPath, reason: error.message }))))
+    const ledgerPath = path.join(loaded.planDir, "ledger.jsonl")
+    const revision = `${plan.id}@${plan.revision}`
+    if (options.dryRun) {
+      const events = yield* readLedger(ledgerPath)
+      const pullRequests = yield* observeForge(plan, events)
+      yield* Console.log(formatRun(revision, reconcile({ plan, planDigest, events, pullRequests }), true))
+      return yield* setExitCode(EXIT.pass)
+    }
+    const specPath = path.join(loaded.planDir, plan.spec.path)
+    const specText = yield* fs.readFileString(specPath).pipe(Effect.mapError((error) => new PlanUnreadable({ path: specPath, reason: error.message })))
+    const context = yield* runContext({ plan, planPath: path.resolve(planPath), planDir: loaded.planDir, spec: specText, ledgerPath, ...options })
+    const tick = yield* runTick(context, planDigest)
+    yield* Console.log(formatRun(revision, tick.reconciliation, false))
+    if (tick.failures.length === 0) return yield* setExitCode(EXIT.pass)
+    return yield* reportError(["The runtime could not finish these actions:", ...tick.failures.map((failure) => `  ${failure}`)].join("\n"))
   }).pipe(
     Effect.catchTags({
       PlanUnreadable: (error) => reportError(`cannot read ${error.path}: ${error.reason}`),
@@ -90,14 +113,21 @@ const runPlan = (planPath: string, dryRun: boolean) =>
       LedgerUnreadable: (error) => reportError(`cannot read ${error.path}: ${error.reason}`),
       LedgerMalformed: (error) => reportError([`${error.path} is not a valid ledger:`, ...error.issues].join("\n")),
       ProcessFailed: (error) => reportError(`${error.command} failed: ${error.reason}`),
-      ForgeMalformed: (error) => reportError(`gh returned unexpected pull requests: ${error.reason}`)
+      ForgeMalformed: (error) => reportError(`gh returned unexpected pull requests: ${error.reason}`),
+      PlatformError: (error) => reportError(`the run's files: ${error.message}`)
     })
   )
 
 const run = Command.make(
   "run",
-  { plan: Argument.String("plan"), dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)) },
-  ({ plan, dryRun }) => runPlan(plan, dryRun)
+  {
+    plan: Argument.String("plan"),
+    dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
+    allowDomains: Flag.String("allow-domain").pipe(Flag.atLeast(0)),
+    budgetUsd: Flag.Int("budget-usd").pipe(Flag.withDefault(5)),
+    checkTimeoutSeconds: Flag.Int("check-timeout-seconds").pipe(Flag.withDefault(1200))
+  },
+  ({ plan, dryRun, allowDomains, budgetUsd, checkTimeoutSeconds }) => runPlan(plan, { dryRun, allowDomains, budgetUsd, checkTimeoutSeconds })
 )
 
 const check = Command.make(

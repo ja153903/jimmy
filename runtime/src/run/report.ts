@@ -2,7 +2,12 @@ import type { Action, FixCause, Reconciliation, UnitStatus } from "./reconcile.t
 
 // Pure text for `jimmy run`.
 
-const FIX_LABEL: Record<FixCause, string> = { review: "review findings", ci: "CI failures", contract: "code that predates its contract" }
+const FIX_LABEL: Record<FixCause, string> = {
+  review: "review findings",
+  ci: "CI failures",
+  contract: "code that predates its contract",
+  checks: "failing verify commands"
+}
 
 export const describeAction = (action: Action): string => {
   switch (action.kind) {
@@ -18,6 +23,8 @@ export const describeAction = (action: Action): string => {
       return "implementer implements the unit"
     case "fix":
       return `implementer fixes ${FIX_LABEL[action.cause]}: ${action.findings.join("; ")}`
+    case "verify":
+      return `run the verify commands in the sandbox at ${action.head}`
     case "push":
       return `push ${action.head} to ${action.branch}${action.lease === null ? "" : ` (lease ${action.lease})`}`
     case "open-pr":

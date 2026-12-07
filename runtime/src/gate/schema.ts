@@ -27,17 +27,24 @@ const AttestedCheck = Schema.Struct({
 })
 export type AttestedCheck = typeof AttestedCheck.Type
 
-const ScenarioEvidence = Schema.Struct({
+export const ScenarioEvidence = Schema.Struct({
   id: ScenarioId,
   status: Schema.Literals(["covered", "gap"]),
   evidence: Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))))
 })
 
 // A deferred finding cannot exist without its follow-up link.
-const Finding = Schema.Union([
+export const Finding = Schema.Union([
   Schema.Struct({ summary: NonEmptyText, disposition: Schema.Literals(["fixed", "disproved", "open"]) }),
   Schema.Struct({ summary: NonEmptyText, disposition: Schema.Literal("deferred"), follow_up: NonEmptyText })
 ])
+
+export const Contract = Schema.Struct({
+  interpretation: NonEmptyText,
+  keep: Schema.NonEmptyArray(NonEmptyText),
+  reject: Schema.NonEmptyArray(NonEmptyText)
+})
+export type Contract = typeof Contract.Type
 
 export const Attestation = Schema.Struct({
   version: Schema.Literal(1),
@@ -46,11 +53,7 @@ export const Attestation = Schema.Struct({
   head: RuntimeText,
   base: RuntimeText,
   patch_id: RuntimeText,
-  contract: Schema.Struct({
-    interpretation: NonEmptyText,
-    keep: Schema.NonEmptyArray(NonEmptyText),
-    reject: Schema.NonEmptyArray(NonEmptyText)
-  }),
+  contract: Contract,
   checks: Schema.Array(AttestedCheck),
   scenarios: Schema.Array(ScenarioEvidence),
   challenge: Schema.Struct({

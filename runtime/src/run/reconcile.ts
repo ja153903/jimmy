@@ -12,6 +12,8 @@ export const LIMITS = {
   challengeIssues: 2,
   fixes: 2,
   missingReviews: 3,
+  // Sandbox or checkout errors while running verify at one head.
+  checkErrors: 2,
   agentFailures: 2,
   // Gate runs at one head while CI is pending or a required check is absent.
   gateWaits: 30
@@ -27,18 +29,28 @@ export type ForgePullRequest = {
 
 export type ReconcileInput = {
   readonly plan: Plan
+  // sha256 of plan.yaml's bytes now; a unit started under another holds the run.
+  readonly planDigest: string
   readonly events: ReadonlyArray<LedgerEvent>
   // PRs on each started unit's branch, from the plan repository's owner only.
   readonly pullRequests: ReadonlyMap<UnitId, ReadonlyArray<ForgePullRequest>>
 }
 
 export type Action =
-  | { readonly kind: "start"; readonly unit: UnitId; readonly branch: string; readonly parent: string; readonly fingerprint: string }
+  | {
+      readonly kind: "start"
+      readonly unit: UnitId
+      readonly branch: string
+      readonly parent: string
+      readonly fingerprint: string
+      readonly planDigest: string
+    }
   | { readonly kind: "write-contract"; readonly unit: UnitId }
   | { readonly kind: "challenge"; readonly unit: UnitId; readonly round: number }
   | { readonly kind: "revise-contract"; readonly unit: UnitId; readonly findings: ReadonlyArray<string> }
   | { readonly kind: "implement"; readonly unit: UnitId }
   | { readonly kind: "fix"; readonly unit: UnitId; readonly cause: FixCause; readonly findings: ReadonlyArray<string> }
+  | { readonly kind: "verify"; readonly unit: UnitId; readonly head: Sha }
   | { readonly kind: "push"; readonly unit: UnitId; readonly branch: string; readonly head: Sha; readonly lease: Sha | null }
   | { readonly kind: "open-pr"; readonly unit: UnitId; readonly branch: string; readonly base: string }
   | { readonly kind: "adopt-pr"; readonly unit: UnitId; readonly number: number }
@@ -48,7 +60,7 @@ export type Action =
 
 // Why a pushed implementation needs another round: review findings, failed CI,
 // or a contract revised after the code was written.
-export type FixCause = "review" | "ci" | "contract"
+export type FixCause = "review" | "ci" | "contract" | "checks"
 
 export type UnitStatus =
   | { readonly kind: "act"; readonly action: Action }
@@ -149,6 +161,7 @@ const failedTooOften = (events: ReadonlyArray<Indexed>): UnitStatus | undefined 
 }
 
 const STILL: Record<FixCause, string> = {
+  checks: "verify still fails",
   review: "review still finds issues",
   ci: "CI still fails",
   contract: "the code still predates its contract"
@@ -271,7 +284,26 @@ const startedStatus = (input: ReconcileInput, unit: Unit, events: ReadonlyArray<
       : fixOrBlock(unit, events, "contract", ["the contract changed after this code was written; implement it again"])
   }
   if (implemented.event.head !== pushedHead) {
-    return act({ kind: "push", unit: unit.id, branch, head: implemented.event.head, lease: pushedHead ?? null })
+    const head = implemented.event.head
+    const checks = all(events, "checked").filter((entry) => entry.event.head === head)
+    const latest = checks.at(-1)
+    if (latest === undefined) return act({ kind: "verify", unit: unit.id, head })
+    switch (latest.event.outcome) {
+      case "error": {
+        const errors = checks.filter((entry) => entry.event.outcome === "error").length
+        return errors >= LIMITS.checkErrors
+          ? blocked(`verify could not run at ${head}: ${latest.event.failures.join("; ")}`)
+          : act({ kind: "verify", unit: unit.id, head })
+      }
+      case "failed":
+        return fixOrBlock(unit, events, "checks", latest.event.failures)
+      case "passed":
+        return act({ kind: "push", unit: unit.id, branch, head, lease: pushedHead ?? null })
+      default: {
+        const exhaustive: never = latest.event.outcome
+        return exhaustive
+      }
+    }
   }
   if (recorded === undefined) {
     const open = pullRequests.filter((candidate) => candidate.state === "OPEN")
@@ -285,7 +317,7 @@ const startedStatus = (input: ReconcileInput, unit: Unit, events: ReadonlyArray<
   return reviewAndGate(unit, events, recorded, implemented.event.head)
 }
 
-const runLevelHolds = (plan: Plan, events: ReadonlyArray<LedgerEvent>): ReadonlyArray<string> => {
+const runLevelHolds = (plan: Plan, planDigest: string, events: ReadonlyArray<LedgerEvent>): ReadonlyArray<string> => {
   const units = new Map(plan.units.map((unit) => [unit.id, unit]))
   const revisions = [...new Set(events.map((event) => event.revision))].filter((revision) => revision !== plan.revision)
   const unknown = [...new Set(events.map((event) => event.unit))].filter((id) => !units.has(id))
@@ -299,7 +331,9 @@ const runLevelHolds = (plan: Plan, events: ReadonlyArray<LedgerEvent>): Readonly
       parentBranch(plan, unit) === event.parent
     return same ? [] : [event.unit]
   })
+  const edited = events.some((event) => event.type === "started" && event.planDigest !== planDigest)
   return [
+    ...(edited ? ["plan.yaml changed since a unit started; replanning is not supported yet"] : []),
     ...revisions.map((revision) => `the ledger has events from plan revision ${revision}; replanning is not supported yet`),
     ...unknown.map((id) => `the ledger names unit ${id}, which is not in the plan`),
     ...changed.map((id) => `unit ${id} changed since it started; replanning is not supported yet`)
@@ -308,7 +342,7 @@ const runLevelHolds = (plan: Plan, events: ReadonlyArray<LedgerEvent>): Readonly
 
 export const reconcile = (input: ReconcileInput): Reconciliation => {
   const { plan } = input
-  const reasons = runLevelHolds(plan, input.events)
+  const reasons = runLevelHolds(plan, input.planDigest, input.events)
   if (reasons.length > 0) return { kind: "hold", reasons }
 
   const indexed = input.events.map((event, index) => ({ event, index }))
@@ -338,7 +372,8 @@ export const reconcile = (input: ReconcileInput): Reconciliation => {
       unit: unit.id,
       branch: unitBranch(plan, unit.id),
       parent: parentBranch(plan, unit),
-      fingerprint: unitFingerprint(unit)
+      fingerprint: unitFingerprint(unit),
+      planDigest: input.planDigest
     })
   }
 

@@ -42,13 +42,17 @@ const event = <const Type extends string, const Fields extends Schema.Struct.Fie
 
 export const LedgerEvent = Schema.Union([
   // fingerprint: the unit's definition when it started; see unitFingerprint.
-  event("started", { branch: Text, parent: Text, fingerprint: Text }),
+  // planDigest: sha256 of plan.yaml's bytes when the unit started.
+  event("started", { branch: Text, parent: Text, fingerprint: Text, planDigest: Text }),
   // Appended before an agent launches, so a crash leaves a trace to recover.
   event("dispatched", { role: AgentRole, action: DispatchedAction, session: Text }),
   event("contract", { session: Text }),
   event("challenge", { run: Text, verdict: Schema.Literals(["pass", "issues"]), findings: Schema.Array(Finding) }),
   event("implemented", { session: Text, head: Sha }),
   event("agent-failed", { role: AgentRole, session: Text, reason: Text }),
+  // The runtime's own run of the unit's verify commands at head, in the
+  // sandbox. "error" means the sandbox or checkout failed, not a test.
+  event("checked", { head: Sha, outcome: Schema.Literals(["passed", "failed", "error"]), failures: Schema.Array(Text) }),
   event("pushed", { head: Sha }),
   event("pr", { number: PullRequestNumber }),
   event("review", {
@@ -60,7 +64,8 @@ export const LedgerEvent = Schema.Union([
     verdict: Schema.Literals(["pass", "issues", "missing"]),
     findings: Schema.Array(Finding)
   }),
-  event("attested", { head: Sha }),
+  // digest: sha256 of the block text exactly as the gate extracts it.
+  event("attested", { head: Sha, digest: Text }),
   event("gated", {
     head: Sha,
     result: Schema.Literals(["pass", "hold"]),
@@ -118,3 +123,17 @@ export const unitFingerprint = (unit: Unit): string =>
       JSON.stringify([unit.kind, unit.depends_on, unit.writes, unit.covers, unit.risk, unit.interaction, unit.verify.map((check) => [check.kind, check.run, check.cwd])])
     )
     .digest("hex")
+
+export class LedgerUnwritable extends Data.TaggedError("LedgerUnwritable")<{
+  readonly path: string
+  readonly reason: string
+}> {}
+
+const encodeEvent = Schema.encodeSync(LedgerEvent)
+
+// One line per event, always through the schema, appended with O_APPEND.
+export const appendEvent = (path: string, event: LedgerEvent) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.writeFileString(path, `${JSON.stringify(encodeEvent(event))}\n`, { flag: "a" })
+  }).pipe(Effect.mapError((error) => new LedgerUnwritable({ path, reason: error.message })))

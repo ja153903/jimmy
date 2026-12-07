@@ -99,8 +99,9 @@ describe("jimmy run --dry-run", () => {
 
   it("adopts the runtime's own PR from the forge and writes nothing (R7)", () => {
     const ledger = [
-      line({ type: "started", branch: "jimmy/demo/P1", parent: "main", fingerprint: unitFingerprint(p1) }),
+      line({ type: "started", branch: "jimmy/demo/P1", parent: "main", fingerprint: unitFingerprint(p1), planDigest: createHash("sha256").update(PLAN).digest("hex") }),
       line({ type: "implemented", session: "s1", head: HEAD }),
+      line({ type: "checked", head: HEAD, outcome: "passed", failures: [] }),
       line({ type: "pushed", head: HEAD })
     ].join("\n")
     writeFileSync(join(dir, "ledger.jsonl"), `${ledger}\n`)

@@ -1,0 +1,322 @@
+import { execFileSync, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+// Runs real ticks of `jimmy run` against real git repositories and the real
+// sandbox runtime. claude and gh are stubs: claude records its argv and
+// environment and answers per role; gh keeps PRs in a JSON file.
+
+const CLI = join(import.meta.dirname, "..", "src", "cli.ts")
+const SPEC = "# Spec\n\nP1 writes src/a/x.txt.\n"
+
+const plan = (verify: string, risk: string, cwd: string) => `version: 1
+id: demo
+revision: 1
+spec:
+  path: spec.md
+  sha256: ${createHash("sha256").update(SPEC).digest("hex")}
+  approved_by: operator
+  approved_at: "2026-12-07T18:00:00Z"
+target: { repo: owner/name, base: main, required_checks: [] }
+scenarios:
+  S1: The file exists.
+units:
+  - id: P1
+    title: Root
+    kind: feature
+    depends_on: []
+    writes: ["src/a/**"]
+    covers: [S1]
+    risk: ${risk}
+    interaction: false
+    verify: [{ kind: unit, run: "${verify}", cwd: "${cwd}" }]
+`
+
+const CLAUDE_STUB = `#!/usr/bin/env node
+const { execFileSync } = require("node:child_process")
+const { writeFileSync, mkdirSync } = require("node:fs")
+const args = process.argv.slice(2)
+const session = args[args.indexOf("--session-id") + 1]
+const prompt = args[args.length - 1]
+const record = process.env.STUB_RECORD
+mkdirSync(record, { recursive: true })
+writeFileSync(record + "/" + session + ".json", JSON.stringify({ args, cwd: process.cwd(), ghToken: process.env.GH_TOKEN ?? null }))
+const mode = require("node:fs").existsSync(process.env.STUB_MODE) ? require("node:fs").readFileSync(process.env.STUB_MODE, "utf8").trim() : ""
+let output
+if (mode === "garbage") {
+  process.stdout.write("not json")
+  process.exit(0)
+} else if (prompt.startsWith("You are writing")) {
+  output = { interpretation: "Write the file.", keep: ["the file exists"], reject: ["other paths"] }
+} else if (prompt.startsWith("Implement") && mode === "no-commit") {
+  output = { contract: { interpretation: "Write the file.", keep: ["the file exists"], reject: ["other paths"] }, scenarios: [], gaps: [], findings: [] }
+} else if (prompt.startsWith("Implement")) {
+  mkdirSync("src/a", { recursive: true })
+  writeFileSync("src/a/x.txt", "hello\\n")
+  execFileSync("git", ["add", "src/a/x.txt"])
+  execFileSync("git", ["commit", "-q", "-m", "P1"])
+  const contract = prompt.includes("There is no contract yet") ? { contract: { interpretation: "Write the file.", keep: ["the file exists"], reject: ["other paths"] } } : {}
+  output = { ...contract, scenarios: [{ id: "S1", status: "covered", evidence: [0] }], gaps: [], findings: [] }
+} else {
+  output = { verdict: "pass", findings: [] }
+}
+process.stdout.write(JSON.stringify({ is_error: false, subtype: "success", session_id: session, structured_output: output }))
+`
+
+const GH_STUB = `#!/usr/bin/env node
+const { execFileSync } = require("node:child_process")
+const { readFileSync, writeFileSync, existsSync } = require("node:fs")
+const file = process.env.STUB_GH
+const state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { prs: [] }
+const save = () => writeFileSync(file, JSON.stringify(state))
+const sha = (ref) => execFileSync("git", ["-C", process.env.STUB_ORIGIN, "rev-parse", ref], { encoding: "utf8" }).trim()
+const args = process.argv.slice(2)
+const flag = (name) => args[args.indexOf(name) + 1]
+const stdin = () => readFileSync(0, "utf8")
+const [group, verb] = args
+if (group === "pr" && verb === "list") {
+  const prs = state.prs.filter((pr) => pr.head === flag("--head"))
+  process.stdout.write(JSON.stringify(prs.map((pr) => ({ number: pr.number, headRefOid: sha("refs/heads/" + pr.head), state: "OPEN", isDraft: false, baseRefName: pr.base, headRepositoryOwner: { login: "owner" } }))))
+} else if (group === "pr" && verb === "create") {
+  const number = state.prs.length + 1
+  state.prs.push({ number, head: flag("--head"), base: flag("--base"), body: stdin() })
+  save()
+  process.stdout.write("https://github.com/owner/name/pull/" + number + "\\n")
+} else if (group === "pr" && verb === "edit") {
+  state.prs.find((pr) => pr.number === Number(args[2])).body = stdin()
+  save()
+} else if (group === "pr" && verb === "view") {
+  const pr = state.prs.find((candidate) => candidate.number === Number(args[2]))
+  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
+} else {
+  process.stderr.write("gh stub: unexpected " + args.join(" ") + "\\n")
+  process.exit(1)
+}
+`
+
+let dir = ""
+let repo = ""
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim()
+
+const setup = (verify: string, risk = "[]", cwd = ".") => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "jimmy-tick-")))
+  const bin = join(dir, "bin")
+  mkdirSync(bin)
+  writeFileSync(join(bin, "claude"), CLAUDE_STUB)
+  writeFileSync(join(bin, "gh"), GH_STUB)
+  chmodSync(join(bin, "claude"), 0o755)
+  chmodSync(join(bin, "gh"), 0o755)
+  const origin = join(dir, "origin.git")
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin])
+  repo = join(dir, "repo")
+  execFileSync("git", ["init", "-q", "-b", "main", repo])
+  mkdirSync(join(repo, "plan"))
+  writeFileSync(join(repo, "plan", "spec.md"), SPEC)
+  writeFileSync(join(repo, "plan", "plan.yaml"), plan(verify, risk, cwd))
+  writeFileSync(join(repo, ".gitignore"), "plan/ledger.jsonl\n")
+  git(repo, "add", ".")
+  git(repo, "commit", "-q", "-m", "plan")
+  git(repo, "remote", "add", "origin", origin)
+  git(repo, "push", "-q", "origin", "main")
+}
+
+const env = () => ({
+  ...process.env,
+  PATH: `${join(dir, "bin")}:${process.env.PATH ?? ""}`,
+  XDG_STATE_HOME: join(dir, "state"),
+  STUB_RECORD: join(dir, "record"),
+  STUB_GH: join(dir, "gh.json"),
+  STUB_MODE: join(dir, "mode"),
+  STUB_ORIGIN: join(dir, "origin.git"),
+  GH_TOKEN: "secret-token",
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.com",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.com"
+})
+
+const tick = (...flags: string[]) => {
+  const result = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", ...flags], { cwd: repo, encoding: "utf8", env: env() })
+  return { status: result.status, out: `${result.stdout}${result.stderr}` }
+}
+
+const ledgerTypes = () =>
+  readFileSync(join(repo, "plan", "ledger.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => String(JSON.parse(line).type))
+
+type Recorded = { readonly args: ReadonlyArray<string>; readonly cwd: string; readonly ghToken: string | null }
+
+const recorded = (): ReadonlyArray<Recorded> =>
+  readdirSync(join(dir, "record")).map((name) => JSON.parse(readFileSync(join(dir, "record", name), "utf8")))
+
+const flagValue = (args: ReadonlyArray<string>, name: string) => args[args.indexOf(name) + 1]
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe("jimmy run, one tick at a time", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("walks a fast unit from start to verified (K1, K2)", { timeout: 120_000 }, () => {
+    const outputs = Array.from({ length: 8 }, () => tick())
+    outputs.forEach((output) => expect(output.status, output.out).toBe(0))
+    expect(ledgerTypes()).toEqual([
+      "started",
+      "dispatched",
+      "contract",
+      "implemented",
+      "checked",
+      "pushed",
+      "pr",
+      "dispatched",
+      "review",
+      "attested",
+      "gated"
+    ])
+    const last = tick()
+    expect(last.out).toMatch(/P1\s+verified/)
+    expect(last.out).toContain("Done")
+
+    const ledger = readFileSync(join(repo, "plan", "ledger.jsonl"), "utf8")
+    const head = git(join(dir, "origin.git"), "rev-parse", "refs/heads/jimmy/demo/P1")
+    const lastEvent = JSON.parse(ledger.trim().split("\n").at(-1) ?? "{}")
+    expect(lastEvent).toMatchObject({ type: "gated", head, result: "pass", ci: "green", failures: [] })
+    // Clones are gone once their outcome is recorded.
+    for (const name of ["clones", "review", "verify"]) {
+      const path = join(dir, "state", "jimmy", "demo", name)
+      expect(existsSync(path) ? readdirSync(path) : []).toEqual([])
+    }
+  })
+
+  it("launches each role sandboxed, without a GitHub token, outside the repository (F10)", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 6; index += 1) expect(tick().status).toBe(0)
+    const runs = recorded()
+    const implementer = runs.find((run) => flagValue(run.args, "--agent") === "jimmy:jimmy-agent")
+    const reviewer = runs.find((run) => flagValue(run.args, "--agent") === "jimmy:critic-deep")
+    if (implementer === undefined || reviewer === undefined) throw new Error(`missing runs: ${JSON.stringify(runs)}`)
+    for (const run of [implementer, reviewer]) {
+      expect(run.ghToken).toBeNull()
+      expect(run.cwd.startsWith(join(dir, "state", "jimmy", "demo"))).toBe(true)
+      expect(flagValue(run.args, "--setting-sources")).toBe("")
+      expect(flagValue(run.args, "--permission-mode")).toBe("auto")
+      expect(run.args).toContain("--strict-mcp-config")
+      expect(run.args).toContain("Bash(git push:*)")
+      const settings = JSON.parse(flagValue(run.args, "--settings") ?? "{}")
+      expect(settings.sandbox).toMatchObject({ enabled: true, allowUnsandboxedCommands: false, network: { allowedDomains: [] } })
+      expect(settings.permissions.blockWritesOutsideWorkingDirectories).toBe(true)
+      expect(settings.sandbox.filesystem.denyRead).toContain(join(repo, "plan", "ledger.jsonl"))
+    }
+    expect(implementer.args).not.toContain("Edit")
+    expect(reviewer.args).toContain("Edit")
+    expect(flagValue(reviewer.args, "--model")).toBe("sonnet")
+  })
+})
+
+describe("jimmy run verify", () => {
+  beforeEach(() => setup("test -f src/a/missing.txt"))
+
+  it("sends a unit whose verify fails in the sandbox back to its implementer (F3)", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 3; index += 1) expect(tick().status).toBe(0)
+    const ledger = readFileSync(join(repo, "plan", "ledger.jsonl"), "utf8")
+    expect(ledger).toContain('"outcome":"failed"')
+    expect(tick().out).toMatch(/P1\s+next\s+implementer fixes failing verify commands/)
+  })
+})
+
+const ledgerText = () => readFileSync(join(repo, "plan", "ledger.jsonl"), "utf8")
+
+describe("jimmy run refuses what it did not do", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("blocks after the implementer twice leaves no commit or answers garbage (R1, F4)", { timeout: 120_000 }, () => {
+    expect(tick().status).toBe(0)
+    writeFileSync(join(dir, "mode"), "no-commit")
+    expect(tick().status).toBe(0)
+    expect(ledgerText()).toContain("did not move from")
+    writeFileSync(join(dir, "mode"), "garbage")
+    expect(tick().status).toBe(0)
+    expect(ledgerText()).toContain("without JSON output")
+    expect(ledgerTypes().filter((type) => type === "implemented")).toEqual([])
+    expect(tick().out).toMatch(/P1\s+blocked\s+the implementer failed 2 times in a row/)
+  })
+
+  it("blocks a push when the remote branch is not where the runtime left it (R3)", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 3; index += 1) expect(tick().status).toBe(0)
+    git(repo, "push", "-q", "origin", "main:refs/heads/jimmy/demo/P1")
+    expect(tick().status).toBe(0)
+    expect(ledgerTypes().at(-1)).toBe("blocked")
+    expect(ledgerText()).toContain("moved outside the runtime")
+  })
+
+  it("blocks when the PR's attestation block is not the one the runtime wrote (R5, F6)", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 7; index += 1) expect(tick().status).toBe(0)
+    const state = JSON.parse(readFileSync(join(dir, "gh.json"), "utf8"))
+    state.prs[0].body = state.prs[0].body.replace('"gaps": []', '"gaps": ["edited by someone else"]')
+    writeFileSync(join(dir, "gh.json"), JSON.stringify(state))
+    expect(tick().status).toBe(0)
+    const gated = JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")
+    expect(gated).toMatchObject({ type: "gated", result: "hold", failures: [{ rule: "attestation" }] })
+    expect(tick().out).toMatch(/P1\s+blocked\s+the gate holds: PR #1's attestation block is not the one the runtime wrote/)
+  })
+})
+
+describe("jimmy run, a unit with risk", () => {
+  beforeEach(() => setup("test -f src/a/x.txt", "[retries]"))
+
+  it("writes and challenges a contract before implementing, then gets a deep review (R6)", { timeout: 180_000 }, () => {
+    for (let index = 0; index < 10; index += 1) expect(tick().status).toBe(0)
+    expect(ledgerTypes()).toEqual([
+      "started",
+      "dispatched",
+      "contract",
+      "dispatched",
+      "challenge",
+      "dispatched",
+      "implemented",
+      "checked",
+      "pushed",
+      "pr",
+      "dispatched",
+      "review",
+      "attested",
+      "gated"
+    ])
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ result: "pass" })
+    const reviewer = recorded().find((run) => run.args.at(-1)?.startsWith("Review") === true)
+    expect(reviewer?.args).not.toContain("--model")
+  })
+})
+
+describe("jimmy run settles every action", () => {
+  it("fails a verify command that hangs, after its timeout (review 1)", { timeout: 120_000 }, () => {
+    setup("sleep 60")
+    for (let index = 0; index < 3; index += 1) expect(tick("--check-timeout-seconds", "2").status).toBe(0)
+    expect(ledgerText()).toMatch(/"outcome":"failed","failures":\["check 0 \(sleep 60\) did not finish within 2s"\]/)
+  })
+
+  it("fails a check whose cwd the commit does not have, instead of calling it an infrastructure error (review 2)", { timeout: 120_000 }, () => {
+    setup("true", "[]", "packages/missing")
+    for (let index = 0; index < 3; index += 1) expect(tick().status).toBe(0)
+    expect(ledgerText()).toContain('"outcome":"failed"')
+    expect(ledgerText()).toContain("its cwd packages/missing does not exist")
+  })
+
+  it("ends the session when the runtime cannot record an agent's result (review 3)", { timeout: 120_000 }, () => {
+    setup("test -f src/a/x.txt")
+    expect(tick().status).toBe(0)
+    // The runtime's records directory is a file, so saving the output fails.
+    writeFileSync(join(dir, "state", "jimmy", "demo", "runs"), "")
+    const failed = tick()
+    expect(failed.status).toBe(2)
+    expect(failed.out).toContain("P1 implement")
+    expect(ledgerTypes().at(-1)).toBe("agent-failed")
+    expect(tick("--dry-run").out).toMatch(/P1\s+next\s+implement/)
+  })
+})

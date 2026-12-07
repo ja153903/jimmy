@@ -72,8 +72,10 @@ const ev = (type: string, unitId: string, fields: Record<string, unknown> = {}):
   return event
 }
 
+const PLAN_DIGEST = "plan-digest"
+
 const started = (id: string, parent = "main") =>
-  ev("started", id, { branch: `jimmy/demo/${id}`, parent, fingerprint: unitFingerprint(unit(id)) })
+  ev("started", id, { branch: `jimmy/demo/${id}`, parent, fingerprint: unitFingerprint(unit(id)), planDigest: PLAN_DIGEST })
 
 const open = (number: number, head: string, base = "main"): ForgePullRequest => ({
   number,
@@ -89,7 +91,7 @@ const statusOf = (
   prs: ReadonlyArray<readonly [string, ReadonlyArray<ForgePullRequest>]> = [],
   target: Plan = plan
 ): UnitStatus => {
-  const result = reconcile({ plan: target, events, pullRequests: new Map(prs.map(([key, list]) => [key as UnitId, list])) })
+  const result = reconcile({ planDigest: PLAN_DIGEST, plan: target, events, pullRequests: new Map(prs.map(([key, list]) => [key as UnitId, list])) })
   if (result.kind === "hold") throw new Error(result.reasons.join("\n"))
   const found = result.units.find((entry) => entry.unit === id)
   if (found === undefined) throw new Error(id)
@@ -117,11 +119,12 @@ const p1Verified: ReadonlyArray<LedgerEvent> = [
   started("P1"),
   ev("dispatched", "P1", { role: "implementer", action: "implement", session: "s1" }),
   ev("implemented", "P1", { session: "s1", head: H1 }),
+  ev("checked", "P1", { head: H1, outcome: "passed", failures: [] }),
   ev("pushed", "P1", { head: H1 }),
   ev("pr", "P1", { number: 10 }),
   ev("dispatched", "P1", { role: "reviewer", action: "review", session: "rev-1" }),
   reviewEvent("P1", "1", "pass"),
-  ev("attested", "P1", { head: H1 }),
+  ev("attested", "P1", { head: H1, digest: "d" }),
   gated("P1", "1", "green")
 ]
 const p1Prs = ["P1", [open(10, "1")]] as const
@@ -134,10 +137,10 @@ describe("reconcile", () => {
   })
 
   it("walks a fast unit from start to verified, one action per step (K3, K5)", () => {
-    const expected = ["start", "implement", "running", "push", "open-pr", "review", "running", "attest", "gate", "verified"]
+    const expected = ["start", "implement", "running", "verify", "push", "open-pr", "review", "running", "attest", "gate", "verified"]
     const seen = [statusOf([], "P1")]
     for (let step = 1; step <= p1Verified.length; step++) {
-      const prs = step >= 5 ? [p1Prs] : []
+      const prs = step >= 6 ? [p1Prs] : []
       seen.push(statusOf(p1Verified.slice(0, step), "P1", prs))
     }
     expect(seen.map(kindOf)).toEqual(expected)
@@ -147,7 +150,7 @@ describe("reconcile", () => {
     expect(kindOf(statusOf(p1Verified.slice(0, -1), "P2", [p1Prs]))).toBe("waiting")
     expect(statusOf(p1Verified, "P2", [p1Prs])).toEqual({
       kind: "act",
-      action: { kind: "start", unit: "P2", branch: "jimmy/demo/P2", parent: "jimmy/demo/P1", fingerprint: unitFingerprint(unit("P2")) }
+      action: { kind: "start", unit: "P2", branch: "jimmy/demo/P2", parent: "jimmy/demo/P1", fingerprint: unitFingerprint(unit("P2")), planDigest: PLAN_DIGEST }
     })
   })
 
@@ -211,7 +214,7 @@ describe("reconcile", () => {
   })
 
   it("keeps a fix running when it revises the contract on its way (review finding 5)", () => {
-    const fixing = [...p1Verified.slice(0, 6), reviewEvent("P1", "1", "issues"), ev("dispatched", "P1", { role: "implementer", action: "fix", session: "fx" }), ev("contract", "P1", { session: "fx" })]
+    const fixing = [...p1Verified.slice(0, 7), reviewEvent("P1", "1", "issues"), ev("dispatched", "P1", { role: "implementer", action: "fix", session: "fx" }), ev("contract", "P1", { session: "fx" })]
     expect(statusOf(fixing, "P1", [p1Prs])).toEqual({ kind: "running", role: "implementer", session: "fx" })
   })
 
@@ -221,7 +224,7 @@ describe("reconcile", () => {
       ev("contract", "P1", { session }),
       ev("agent-failed", "P1", { role: "implementer", session, reason: "crashed" })
     ]
-    const reviewed = [...p1Verified.slice(0, 6), reviewEvent("P1", "1", "issues")]
+    const reviewed = [...p1Verified.slice(0, 7), reviewEvent("P1", "1", "issues")]
     expect(kindOf(statusOf([...reviewed, ...round("f1")], "P1", [p1Prs]))).toBe("fix")
     expect(statusOf([...reviewed, ...round("f1"), ...round("f2")], "P1", [p1Prs])).toEqual({
       kind: "blocked",
@@ -232,8 +235,8 @@ describe("reconcile", () => {
   it("holds the run when a started branch or parent differs from the plan (review finding 6)", () => {
     const fingerprint = unitFingerprint(unit("P1"))
     for (const fields of [{ branch: "main", parent: "main" }, { branch: "jimmy/demo/P1", parent: "evil" }]) {
-      const moved = ev("started", "P1", { ...fields, fingerprint })
-      expect(reconcile({ plan, events: [moved], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
+      const moved = ev("started", "P1", { ...fields, fingerprint, planDigest: PLAN_DIGEST })
+      expect(reconcile({ planDigest: PLAN_DIGEST, plan, events: [moved], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
     }
   })
 
@@ -252,7 +255,7 @@ describe("reconcile", () => {
   })
 
   it("blocks a PR head the runtime did not push before any push, review, or gate (R2, F5)", () => {
-    const fixing = [...p1Verified.slice(0, 6), reviewEvent("P1", "1", "issues"), ev("implemented", "P1", { session: "s1", head: H2 })]
+    const fixing = [...p1Verified.slice(0, 7), reviewEvent("P1", "1", "issues"), ev("implemented", "P1", { session: "s1", head: H2 }), ev("checked", "P1", { head: H2, outcome: "passed", failures: [] })]
     expect(statusOf(fixing, "P1", [["P1", [open(10, "1")]]])).toMatchObject({ kind: "act", action: { kind: "push", head: H2, lease: H1 } })
     expect(statusOf(fixing, "P1", [["P1", [open(10, "9")]]])).toMatchObject({ kind: "blocked", reason: expect.stringContaining("not pushed by the runtime") })
     expect(statusOf(fixing, "P1", [["P1", [{ ...open(10, "1"), state: "CLOSED" }]]])).toEqual({ kind: "blocked", reason: "PR #10 is closed" })
@@ -262,18 +265,18 @@ describe("reconcile", () => {
 
   it("selects the recorded PR by number among older ones on the branch (F7)", () => {
     const prs = [{ ...open(4, "9"), state: "CLOSED" }, open(10, "1")]
-    expect(kindOf(statusOf(p1Verified.slice(0, 5), "P1", [["P1", prs]]))).toBe("review")
+    expect(kindOf(statusOf(p1Verified.slice(0, 6), "P1", [["P1", prs]]))).toBe("review")
   })
 
   it("adopts a PR opened before a crash, and refuses one it did not open (F6)", () => {
-    const pushed = p1Verified.slice(0, 4)
+    const pushed = p1Verified.slice(0, 5)
     expect(statusOf(pushed, "P1", [["P1", [open(10, "1")]]])).toMatchObject({ kind: "act", action: { kind: "adopt-pr", number: 10 } })
     expect(kindOf(statusOf(pushed, "P1", [["P1", [open(10, "9")]]]))).toBe("blocked")
     expect(kindOf(statusOf(pushed, "P1", [["P1", [{ ...open(9, "1"), state: "CLOSED" }]]]))).toBe("open-pr")
   })
 
   it("bounds review loops: two fixes, then block; missing verdicts three times, then block (R3)", () => {
-    const withPr = p1Verified.slice(0, 5)
+    const withPr = p1Verified.slice(0, 6)
     const reviewed = [...withPr, reviewEvent("P1", "1", "issues")]
     expect(statusOf(reviewed, "P1", [p1Prs])).toMatchObject({ kind: "act", action: { kind: "fix", cause: "review", findings: ["bug"] } })
     const twoFixes = [
@@ -292,12 +295,12 @@ describe("reconcile", () => {
   })
 
   it("needs a new attestation at a new head before gating (F2)", () => {
-    const attestedOld = [...p1Verified.slice(0, 8), ev("implemented", "P1", { session: "s1", head: H2 }), ev("pushed", "P1", { head: H2 }), reviewEvent("P1", "2", "pass")]
+    const attestedOld = [...p1Verified.slice(0, 9), ev("implemented", "P1", { session: "s1", head: H2 }), ev("pushed", "P1", { head: H2 }), reviewEvent("P1", "2", "pass")]
     expect(statusOf(attestedOld, "P1", [["P1", [open(10, "2")]]])).toMatchObject({ kind: "act", action: { kind: "attest", head: H2 } })
   })
 
   it("waits on pending CI, fixes failed CI, and never gates forever (K4, F4)", () => {
-    const ready = p1Verified.slice(0, 8)
+    const ready = p1Verified.slice(0, 9)
     const rule1 = { rule: "1", message: "CI has not finished at head: ci / test" }
     expect(kindOf(statusOf([...ready, gated("P1", "1", "pending", [rule1])], "P1", [p1Prs]))).toBe("gate")
     const failedCi = gated("P1", "1", "failed", [{ rule: "1", message: "CI failed at head: ci / test" }])
@@ -312,16 +315,16 @@ describe("reconcile", () => {
     const blockedP1 = [started("P1"), ev("blocked", "P1", { reason: "operator stop" })]
     expect(statusOf(blockedP1, "P2")).toEqual({ kind: "blocked", reason: "depends on P1, which is blocked" })
     const p3Blocked = [...blockedP1, started("P3"), ev("blocked", "P3", { reason: "operator stop" })]
-    const result = reconcile({ plan, events: p3Blocked, pullRequests: new Map() })
+    const result = reconcile({ planDigest: PLAN_DIGEST, plan, events: p3Blocked, pullRequests: new Map() })
     expect(result).toMatchObject({ kind: "units", done: true })
   })
 
   it("holds the whole run for another revision, an unknown unit, or a changed unit (R5, F8)", () => {
     const other = { ...started("P1"), revision: 2 }
-    expect(reconcile({ plan, events: [other], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
-    expect(reconcile({ plan, events: [ev("blocked", "P9", { reason: "x" })], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
+    expect(reconcile({ planDigest: PLAN_DIGEST, plan, events: [other], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
+    expect(reconcile({ planDigest: PLAN_DIGEST, plan, events: [ev("blocked", "P9", { reason: "x" })], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
     const riskier = parse(PLAN("[permissions]"))
-    expect(reconcile({ plan: riskier, events: [started("P1"), ev("implemented", "P1", { session: "s", head: H1 })], pullRequests: new Map() })).toEqual({
+    expect(reconcile({ planDigest: PLAN_DIGEST, plan: riskier, events: [started("P1"), ev("implemented", "P1", { session: "s", head: H1 })], pullRequests: new Map() })).toEqual({
       kind: "hold",
       reasons: ["unit P1 changed since it started; replanning is not supported yet"]
     })

@@ -1,0 +1,403 @@
+import { randomUUID } from "node:crypto"
+import { Data, Effect, FileSystem, Path, Result, Schema, Semaphore } from "effect"
+import { ensurePullRequestCommits, mergeBase, patchId, viewPullRequest } from "../gate/observe.ts"
+import { ciState, ciSummary } from "../gate/rules.ts"
+import { runGate } from "../gate/run.ts"
+import type { Contract, Sha } from "../gate/schema.ts"
+import { unitBranch } from "../plan/derive.ts"
+import type { Plan, Unit, UnitId } from "../plan/schema.ts"
+import { runText, runToExit } from "../process.ts"
+import {
+  ContractOutput,
+  decodeOutput,
+  ImplementationOutput,
+  launchAgent,
+  VerdictOutput,
+  type AgentEnvironment,
+  type ImplementationOutput as Implementation
+} from "./agent.ts"
+import { blockDigest, buildAttestation, pullRequestBody } from "./attest.ts"
+import { challengeBrief, contractBrief, implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
+import { deleteRef, fetch, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
+import { observeForge } from "./observe.ts"
+import { appendEvent, readLedger, type AgentRole, type DispatchedAction, type LedgerEvent } from "./ledger.ts"
+import { reconcile, type Action, type Reconciliation } from "./reconcile.ts"
+import { runVerify } from "./verify.ts"
+
+// Executes one reconciler action and appends its outcome to the ledger. An
+// agent's failure is a ledger event; only the runtime's own infrastructure
+// (git, gh, the ledger file) fails the effect.
+
+export type RunContext = {
+  readonly plan: Plan
+  readonly planPath: string
+  readonly spec: string
+  readonly repo: string
+  readonly stateRoot: string
+  readonly ledgerPath: string
+  readonly environment: AgentEnvironment
+}
+
+export class RunStateMissing extends Data.TaggedError("RunStateMissing")<{ readonly reason: string }> {}
+
+type Of<T extends LedgerEvent["type"]> = Extract<LedgerEvent, { type: T }>
+
+type Locks = {
+  // Serializes git writes to the main repository and ledger appends.
+  readonly repo: Semaphore.Semaphore
+  readonly ledger: Semaphore.Semaphore
+}
+
+const lastOf = <T extends LedgerEvent["type"]>(events: ReadonlyArray<LedgerEvent>, unit: UnitId, type: T): Of<T> | undefined =>
+  events.filter((event): event is Of<T> => event.type === type && event.unit === unit).at(-1)
+
+const refs = (plan: Plan, unit: UnitId) => {
+  const root = `refs/jimmy/${plan.id}/${unit}`
+  return { start: `${root}/start`, head: (sha: Sha) => `${root}/h/${sha}`, candidate: (session: string) => `${root}/c/${session}` }
+}
+
+const runFile = (path: Path.Path, context: RunContext, unit: UnitId, name: string) => path.join(context.stateRoot, "runs", unit, name)
+
+const writeJson = (file: string, value: unknown) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+    yield* fs.writeFileString(file, JSON.stringify(value, null, 2))
+  })
+
+const readJson = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S, file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const text = yield* fs.readFileString(file).pipe(Effect.mapError((error) => new RunStateMissing({ reason: `${file}: ${error.message}` })))
+    const json = yield* Effect.try({ try: () => JSON.parse(text), catch: () => new RunStateMissing({ reason: `${file} is not JSON` }) })
+    const decoded = decodeOutput(schema, json)
+    if (Result.isFailure(decoded)) return yield* new RunStateMissing({ reason: `${file}: ${decoded.failure}` })
+    return decoded.success
+  })
+
+export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerEvent>, locks: Locks, action: Action) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const { plan, repo, environment } = context
+    const unit = plan.units.find((candidate) => candidate.id === action.unit)
+    if (unit === undefined) return yield* new RunStateMissing({ reason: `unit ${action.unit} is not in the plan` })
+    const unitRefs = refs(plan, unit.id)
+    const branch = unitBranch(plan, unit.id)
+    const brief: BriefInput = { unit, spec: context.spec, branch }
+    const repoWrite = locks.repo.withPermits(1)
+
+    const meta = () => ({ unit: unit.id, revision: plan.revision, at: new Date().toISOString() })
+    const emit = (event: LedgerEvent) => locks.ledger.withPermits(1)(appendEvent(context.ledgerPath, event))
+
+    const contractOf = (session: string) => readJson(ContractOutput, runFile(path, context, unit.id, `${session}.contract.json`))
+    const latestContract = Effect.gen(function* () {
+      const event = lastOf(events, unit.id, "contract")
+      return event === undefined ? undefined : yield* contractOf(event.session)
+    })
+    const latestImplementation = Effect.gen(function* () {
+      const event = lastOf(events, unit.id, "implemented")
+      if (event === undefined) return yield* new RunStateMissing({ reason: `${unit.id} has no implementation` })
+      return yield* readJson(ImplementationOutput, runFile(path, context, unit.id, `${event.session}.implementation.json`))
+    })
+    const startSha = revParse(repo, unitRefs.start)
+
+    // Appends dispatched, seeds a fresh clone at sha, runs the agent there,
+    // and hands its structured output (or why there is none) to `after`. The
+    // clone is removed once the outcome is in the ledger.
+    const agentRun = <A, E extends { readonly message: string }, R>(spec: {
+      readonly role: AgentRole
+      readonly action: DispatchedAction
+      readonly sha: Sha
+      readonly branch: string | undefined
+      readonly agent: string
+      readonly model: string | undefined
+      readonly readOnly: boolean
+      readonly prompt: string
+      readonly schema: Schema.Top
+      readonly after: (session: string, dir: string, output: unknown) => Effect.Effect<Result.Result<A, string>, E, R>
+    }) =>
+      Effect.gen(function* () {
+        const session = randomUUID()
+        const dir = path.join(context.stateRoot, spec.role === "implementer" ? "clones" : "review", session)
+        yield* emit({ ...meta(), type: "dispatched", role: spec.role, action: spec.action, session })
+        const outcome = yield* Effect.gen(function* () {
+          const seeded = yield* seedClone(repo, dir, spec.sha, spec.branch).pipe(Effect.result)
+          if (Result.isFailure(seeded)) return Result.fail(`could not prepare the clone: ${seeded.failure.message}`)
+          const output = yield* launchAgent(environment, { ...spec, session, cwd: dir })
+          if (Result.isFailure(output)) return output
+          // A runtime error while taking the result still ends this session,
+          // so the unit is never left running; the error then fails the tick.
+          return yield* spec.after(session, dir, output.success).pipe(
+            Effect.tapError((cause) =>
+              emit({ ...meta(), type: "agent-failed", role: spec.role, session, reason: `the runtime could not record the result: ${cause.message}` })
+            )
+          )
+        }).pipe(Effect.ensuring(fs.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore)))
+        if (Result.isFailure(outcome)) yield* emit({ ...meta(), type: "agent-failed", role: spec.role, session, reason: outcome.failure })
+      })
+
+    switch (action.kind) {
+      case "start": {
+        if (action.parent === plan.target.base) {
+          yield* repoWrite(fetch(repo, "origin", [`+refs/heads/${action.parent}:${unitRefs.start}`]))
+        } else {
+          const parentUnit = plan.units.find((candidate) => unitBranch(plan, candidate.id) === action.parent)
+          const pushed = parentUnit === undefined ? undefined : lastOf(events, parentUnit.id, "pushed")
+          if (pushed === undefined) return yield* new RunStateMissing({ reason: `${action.parent} has no pushed head` })
+          yield* repoWrite(updateRef(repo, unitRefs.start, pushed.head))
+        }
+        return yield* emit({ ...meta(), type: "started", branch: action.branch, parent: action.parent, fingerprint: action.fingerprint, planDigest: action.planDigest })
+      }
+      case "write-contract":
+      case "revise-contract": {
+        const revise =
+          action.kind === "revise-contract" ? { previous: yield* latestContract, findings: action.findings } : undefined
+        return yield* agentRun({
+          role: "implementer",
+          action: action.kind,
+          sha: yield* startSha,
+          branch: undefined,
+          agent: "jimmy:jimmy-agent",
+          model: undefined,
+          readOnly: true,
+          prompt: contractBrief(brief, revise),
+          schema: ContractOutput,
+          after: (session, _dir, output) =>
+            Effect.gen(function* () {
+              const contract = decodeOutput(ContractOutput, output)
+              if (Result.isFailure(contract)) return contract
+              yield* writeJson(runFile(path, context, unit.id, `${session}.contract.json`), contract.success)
+              yield* emit({ ...meta(), type: "contract", session })
+              return Result.succeed(undefined)
+            })
+        })
+      }
+      case "challenge": {
+        return yield* agentRun({
+          role: "challenger",
+          action: "challenge",
+          sha: yield* startSha,
+          branch: undefined,
+          agent: "jimmy:critic-deep",
+          model: undefined,
+          readOnly: true,
+          prompt: challengeBrief(brief, yield* latestContract),
+          schema: VerdictOutput,
+          after: (session, _dir, output) =>
+            Effect.gen(function* () {
+              const verdict = decodeVerdict(output)
+              if (Result.isFailure(verdict)) return verdict
+              yield* emit({ ...meta(), type: "challenge", run: session, verdict: verdict.success.verdict, findings: verdict.success.findings })
+              return Result.succeed(undefined)
+            })
+        })
+      }
+      case "implement":
+      case "fix": {
+        const start = yield* startSha
+        const from = lastOf(events, unit.id, "implemented")?.head ?? start
+        const contract = yield* latestContract
+        return yield* agentRun({
+          role: "implementer",
+          action: action.kind,
+          sha: from,
+          branch,
+          agent: "jimmy:jimmy-agent",
+          model: undefined,
+          readOnly: false,
+          prompt: implementBrief(brief, contract, action.kind === "fix" ? { cause: action.cause, findings: action.findings } : undefined),
+          schema: ImplementationOutput,
+          after: (session, dir, output) =>
+            Effect.gen(function* () {
+              const implementation = decodeImplementation(unit, contract, output)
+              if (Result.isFailure(implementation)) return implementation
+              const candidate = unitRefs.candidate(session)
+              const head = yield* repoWrite(
+                Effect.gen(function* () {
+                  yield* fetch(repo, `file://${dir}`, [`+refs/heads/${branch}:${candidate}`])
+                  return yield* revParse(repo, candidate)
+                }).pipe(Effect.ensuring(deleteRef(repo, candidate).pipe(Effect.ignore)))
+              ).pipe(Effect.result)
+              if (Result.isFailure(head)) return Result.fail(`no commit on ${branch}: ${head.failure.message}`)
+              if (head.success === from) return Result.fail(`${branch} did not move from ${from}`)
+              if (!(yield* isAncestor(repo, start, head.success))) return Result.fail(`${head.success} does not descend from the parent ${start}`)
+              yield* repoWrite(updateRef(repo, unitRefs.head(head.success), head.success))
+              const { contract: revised, ...rest } = implementation.success
+              yield* writeJson(runFile(path, context, unit.id, `${session}.implementation.json`), rest)
+              if (revised !== undefined) {
+                yield* writeJson(runFile(path, context, unit.id, `${session}.contract.json`), revised)
+                yield* emit({ ...meta(), type: "contract", session })
+              }
+              yield* emit({ ...meta(), type: "implemented", session, head: head.success })
+              return Result.succeed(undefined)
+            })
+        })
+      }
+      case "verify": {
+        const dir = path.join(context.stateRoot, "verify", randomUUID())
+        const checked = yield* runVerify({ environment, repo, dir, unit, head: action.head })
+        return yield* emit({ ...meta(), type: "checked", head: action.head, outcome: checked.outcome, failures: checked.failures })
+      }
+      case "push": {
+        const lease = `--force-with-lease=refs/heads/${action.branch}:${action.lease ?? ""}`
+        const pushed = yield* repoWrite(
+          runToExit("git", ["-C", repo, ...HARDENED, "push", "--quiet", "--no-verify", lease, "origin", `${action.head}:refs/heads/${action.branch}`])
+        )
+        if (pushed.exitCode === 0) return yield* emit({ ...meta(), type: "pushed", head: action.head })
+        const stderr = pushed.stderr.trim()
+        if (/stale info|\[rejected\]/.test(stderr)) return yield* emit({ ...meta(), type: "blocked", reason: `${action.branch} moved outside the runtime: ${stderr}` })
+        return yield* new RunStateMissing({ reason: `git push ${action.branch}: exit ${pushed.exitCode}: ${stderr}` })
+      }
+      case "open-pr": {
+        const url = yield* runText(
+          "gh",
+          ["pr", "create", "-R", plan.target.repo, "--head", action.branch, "--base", action.base, "--title", `${unit.id}: ${unit.title}`, "--body-file", "-"],
+          { stdin: new TextEncoder().encode(`${unit.id}: ${unit.title}\n\nOpened by \`jimmy run\`. The attestation block arrives after review.\n`) }
+        )
+        const number = Number(/\/pull\/(\d+)\s*$/.exec(url)?.[1])
+        if (!Number.isInteger(number) || number < 1) return yield* new RunStateMissing({ reason: `gh pr create printed ${url.trim()}` })
+        return yield* emit({ ...meta(), type: "pr", number })
+      }
+      case "adopt-pr":
+        return yield* emit({ ...meta(), type: "pr", number: action.number })
+      case "review": {
+        const base = yield* pullRequestBase(context, locks, action.number, action.head)
+        const range = `${base}..${action.head}`
+        return yield* agentRun({
+          role: "reviewer",
+          action: "review",
+          sha: action.head,
+          branch: undefined,
+          agent: "jimmy:critic-deep",
+          model: action.tier === "fast" ? "sonnet" : undefined,
+          readOnly: true,
+          prompt: reviewBrief(brief, yield* latestContract, range),
+          schema: VerdictOutput,
+          after: (session, _dir, output) =>
+            Effect.gen(function* () {
+              const verdict = decodeVerdict(output)
+              if (Result.isFailure(verdict)) return verdict
+              yield* emit({
+                ...meta(),
+                type: "review",
+                run: session,
+                tier: action.tier,
+                // The runtime cannot observe whether the reviewer executed anything.
+                mode: "static",
+                range,
+                head: action.head,
+                verdict: verdict.success.verdict,
+                findings: verdict.success.findings
+              })
+              return Result.succeed(undefined)
+            })
+        })
+      }
+      case "attest": {
+        const base = yield* pullRequestBase(context, locks, action.number, action.head)
+        const review = events.filter((event): event is Of<"review"> => event.type === "review" && event.unit === unit.id && event.head === action.head).at(-1)
+        const contract = yield* latestContract
+        if (review === undefined || contract === undefined) return yield* new RunStateMissing({ reason: `${unit.id} has no review or contract at ${action.head}` })
+        const attestation = buildAttestation({
+          plan,
+          unit,
+          head: action.head,
+          base,
+          patchId: yield* patchId(repo, base, action.head),
+          contract,
+          implementation: yield* latestImplementation,
+          review,
+          challenge: lastOf(events, unit.id, "challenge")
+        })
+        const body = pullRequestBody(unit, attestation)
+        const digest = blockDigest(body)
+        if (Result.isFailure(digest)) return yield* new RunStateMissing({ reason: digest.failure })
+        yield* runText("gh", ["pr", "edit", String(action.number), "-R", plan.target.repo, "--body-file", "-"], { stdin: new TextEncoder().encode(body) })
+        return yield* emit({ ...meta(), type: "attested", head: action.head, digest: digest.success })
+      }
+      case "gate": {
+        const result = yield* repoWrite(runGate(action.number, context.planPath, { stack: true }, repo))
+        const pr = yield* viewPullRequest(plan.target.repo, action.number)
+        const ci = ciSummary(ciState(pr.statusCheckRollup, plan.target.required_checks))
+        const attested = events.filter((event): event is Of<"attested"> => event.type === "attested" && event.unit === unit.id && event.head === action.head).at(-1)
+        const digest = blockDigest(pr.body)
+        // The block must be the one the runtime wrote at this head.
+        const tampered =
+          attested !== undefined && Result.isSuccess(digest) && digest.success === attested.digest
+            ? []
+            : [{ rule: "attestation", message: `PR #${action.number}'s attestation block is not the one the runtime wrote at ${action.head}` }]
+        const failures = [...(result.kind === "held" ? result.failures.map((failure) => ({ rule: String(failure.rule), message: failure.message })) : []), ...tampered]
+        return yield* emit({ ...meta(), type: "gated", head: action.head, result: failures.length === 0 ? "pass" : "hold", ci, failures })
+      }
+      default: {
+        const exhaustive: never = action
+        return exhaustive
+      }
+    }
+  })
+
+// The merge-base of the PR's base and head, as the gate computes it.
+const pullRequestBase = (context: RunContext, locks: Locks, number: number, head: Sha) =>
+  Effect.gen(function* () {
+    const pr = yield* viewPullRequest(context.plan.target.repo, number)
+    yield* locks.repo.withPermits(1)(ensurePullRequestCommits(context.repo, number, pr))
+    return yield* mergeBase(context.repo, pr.baseRefOid, head)
+  })
+
+const decodeVerdict = (output: unknown) => {
+  const verdict = decodeOutput(VerdictOutput, output)
+  if (Result.isSuccess(verdict) && verdict.success.verdict === "pass" && verdict.success.findings.length > 0) {
+    return Result.fail("verdict pass came with findings")
+  }
+  return verdict
+}
+
+const decodeImplementation = (unit: Unit, contract: Contract | undefined, output: unknown): Result.Result<Implementation, string> => {
+  const decoded = decodeOutput(ImplementationOutput, output)
+  if (Result.isFailure(decoded)) return decoded
+  const outOfRange = decoded.success.scenarios.flatMap((scenario) => scenario.evidence.filter((index) => index >= unit.verify.length).map((index) => `${scenario.id}: ${index}`))
+  if (outOfRange.length > 0) return Result.fail(`scenario evidence names checks the unit does not have: ${outOfRange.join(", ")}`)
+  if (contract === undefined && decoded.success.contract === undefined) return Result.fail("returned no contract, and the unit has none")
+  return decoded
+}
+
+// Leftover clones from an interrupted tick; 3b runs one tick at a time.
+export const clearWorkDirectories = (stateRoot: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    for (const name of ["clones", "review", "verify"]) yield* fs.remove(path.join(stateRoot, name), { recursive: true, force: true })
+  })
+
+export const newLocks = Effect.all({ repo: Semaphore.make(1), ledger: Semaphore.make(1) })
+
+const describeError = (error: { readonly _tag: string; readonly message: string }): string =>
+  "reason" in error && typeof error.reason === "string" ? `${error._tag}: ${error.reason}` : `${error._tag}: ${error.message}`
+
+export type TickResult = { readonly reconciliation: Reconciliation; readonly failures: ReadonlyArray<string> }
+
+// One tick: observe, reconcile, and run every action (four at a time). Every
+// action settles and records its outcome before the tick returns; failures
+// of the runtime's own infrastructure are collected, not thrown.
+export const runTick = (context: RunContext, planDigest: string) =>
+  Effect.gen(function* () {
+    yield* clearWorkDirectories(context.stateRoot)
+    const events = yield* readLedger(context.ledgerPath)
+    const pullRequests = yield* observeForge(context.plan, events)
+    const reconciliation = reconcile({ plan: context.plan, planDigest, events, pullRequests })
+    if (reconciliation.kind === "hold") return { reconciliation, failures: [] } satisfies TickResult
+    const actions = reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : []))
+    const locks = yield* newLocks
+    const results = yield* Effect.forEach(
+      actions,
+      (action) =>
+        executeAction(context, events, locks, action).pipe(
+          Effect.mapError((error) => `${action.unit} ${action.kind}: ${describeError(error)}`),
+          Effect.result
+        ),
+      { concurrency: 4 }
+    )
+    return { reconciliation, failures: results.flatMap((result) => (Result.isFailure(result) ? [result.failure] : [])) } satisfies TickResult
+  })

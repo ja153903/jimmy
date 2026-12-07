@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@effect/platform-node": "4.2.0",
     "effect": "4.2.0",
     "yaml": "2.9.1"

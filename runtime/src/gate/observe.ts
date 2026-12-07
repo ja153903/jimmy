@@ -12,8 +12,14 @@ export class ForgeMalformed extends Data.TaggedError("ForgeMalformed")<{ readonl
 
 export class CommitsUnavailable extends Data.TaggedError("CommitsUnavailable")<{ readonly reason: string }> {}
 
+// Repository hooks, fsmonitor, and background maintenance never run.
+const CONFIG = [
+  "-c", "diff.external=", "-c", "core.quotePath=false", "-c", "core.hooksPath=/dev/null",
+  "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"
+]
+
 const git = (cwd: string, args: ReadonlyArray<string>, stdin?: Uint8Array) =>
-  run("git", ["-c", "diff.external=", "-c", "core.quotePath=false", ...args], stdin === undefined ? { cwd } : { cwd, stdin })
+  run("git", [...CONFIG, ...args], stdin === undefined ? { cwd } : { cwd, stdin })
 
 const gitText = (cwd: string, args: ReadonlyArray<string>) =>
   git(cwd, args).pipe(Effect.map((bytes) => new TextDecoder().decode(bytes)))
@@ -52,7 +58,7 @@ export const ensurePullRequestCommits = (cwd: string, number: number, pullReques
   Effect.gen(function* () {
     const shas = [pullRequest.headRefOid, pullRequest.baseRefOid]
     if (yield* allPresent(cwd, shas)) return
-    yield* git(cwd, ["fetch", "--no-tags", "--quiet", "origin", `refs/pull/${number}/head`, `refs/heads/${pullRequest.baseRefName}`]).pipe(
+    yield* git(cwd, ["fetch", "--no-tags", "--quiet", "--no-write-fetch-head", "--no-auto-maintenance", "origin", `refs/pull/${number}/head`, `refs/heads/${pullRequest.baseRefName}`]).pipe(
       Effect.catchTag("ProcessFailed", (error) => Effect.fail(new CommitsUnavailable({ reason: error.reason })))
     )
     if (!(yield* allPresent(cwd, shas))) {
