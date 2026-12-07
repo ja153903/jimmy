@@ -1,0 +1,62 @@
+# Jimmy runtime
+
+An optional TypeScript runtime, built on [Effect](https://effect.website), that enforces the parts of Jimmy's workflow a prose instruction cannot. The skills stay Markdown and keep working without it.
+
+## Why it exists
+
+Jimmy's goal is a workflow that takes a spec, or just a conversation, splits the work into PRs, and delivers them with proof. The skills already describe that pipeline: [Intake](../skills/jimmy/playbooks/intake.md) writes the spec, [Multi-phase plan](../skills/jimmy/playbooks/multi-phase-plan.md) splits it into a `plan.yaml`, and [Autopilot](../skills/jimmy/playbooks/autopilot-full.md) runs the units. Written only as prose, that pipeline has two weaknesses.
+
+**An agent following prose is a lossy executor.** The autopilot playbooks contain a supervisor written in Markdown: hourly ticks that re-read the playbook to fix drift, stall detection by side effects, and subagent bookkeeping so a replacement can take over. Those are the jobs of a scheduler and a state store. Prose does them only as well as each agent remembers to.
+
+**The agent being gated is also enforcing the gate.** A merge rule that says "only after review passes and the spec is unchanged" is checked by the same agent that wants the merge. The autopilot playbook already names the problem ("the owner is the one who wants green") and patches it with countersigns. Code can refuse outright.
+
+So the work splits along one rule: **judgment stays in Markdown, invariants move to code.**
+
+| Code (this runtime) | Markdown (the skills) |
+| --- | --- |
+| Validating a plan's shape: graph, coverage, disjoint writes, spec approval | Turning a conversation into a spec |
+| Computing what a unit needs: review tier, live checks, merge mode | Deciding how to split the work |
+| Gating a merge on evidence that matches the live head | Writing the contract, implementing, reviewing |
+| Scheduling ready units and keeping a durable record | Replanning when a split turns out wrong |
+
+The two layers meet at two documented formats: [the plan](../docs/plan.md), which the planner writes and the runtime checks, and [the attestation](../docs/attestation.md), which each PR carries and the merge gate checks. In an attestation, the runtime writes the fields it observed itself, such as SHAs and reviewer run ids, so an agent cannot vouch for its own merge.
+
+## What it does today
+
+`jimmy plan check` validates a `plan.yaml`:
+
+```sh
+node src/cli.ts plan check path/to/plan.yaml           # rules 1-5, for execution
+node src/cli.ts plan check path/to/plan.yaml --draft   # rules 2-5, approval empty, for the planner
+node src/cli.ts plan check path/to/plan.yaml --stack   # adds the one-dependency limit
+```
+
+It reports every failing rule at once, and on a pass prints each unit's wave, review tier, live-check requirement, and merge mode. It exits 0 on a pass, 1 on rule failures, and 2 for anything else. Callers treat any nonzero exit as hold. The plan's scenario text is not yet checked against the spec, and the output says so.
+
+## Roadmap
+
+Each milestone is useful on its own.
+
+1. **`jimmy plan check`.** Done.
+2. **`jimmy gate <pr>`.** Compute the runtime-owned attestation fields from git and the forge, and check the merge gate. The Markdown autopilot can use it as its enforcer right away.
+3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap.
+4. **Auto-merge.** Merge units the approved plan marks `auto`. This milestone adds a GitHub App identity for agents, so the operator's approval is enforced by the forge, not by a record an agent could write.
+
+## Design
+
+- **Pure core, effects at the edges.** Validation, derivation, and the gate are pure functions over parsed data, so every rule is a table-driven test. Reading files, hashing, git, and the forge sit at the edge as Effect services.
+- **Parse at the boundary.** `plan.yaml` is decoded strictly with Effect Schema into branded types. Unknown keys and malformed values stop at the door.
+- **A reconciler, not durable workflows.** `jimmy run` will read the ledger and the forge each tick, compute actions with a pure function, and run them. It holds no memory between ticks, so a crash recovers by running again, and a replan is just new input. Durable per-unit workflows were considered and deferred: replanning would have to rewrite workflows already in flight.
+- **Conservative by default.** When the runtime cannot prove something safe, it treats it as unsafe. For example, two `writes` globs count as overlapping unless they provably are not, including on case-insensitive filesystems.
+
+## Develop
+
+Requires Node 26, which runs the TypeScript sources directly, and pnpm.
+
+```sh
+pnpm install
+pnpm check   # tsc --noEmit
+pnpm test    # vitest
+```
+
+Dependencies are pinned to versions that clear pnpm's minimum release age. Do not add `minimumReleaseAgeExclude` entries to get a newer release.
