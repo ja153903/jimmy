@@ -31,6 +31,35 @@ Claude Code:
 
 Start a new chat after installation. Invoke `jimmy` in Codex or `/jimmy:jimmy` in Claude Code. If you installed from an old `plugins/dist/...` marketplace, replace that registration with the repository root. Keep one Jimmy installation per host.
 
+## How to use it
+
+Give Jimmy a goal and a way to check it. It picks the playbook, verifies on the real artifact, runs the required reviews, and reports evidence: the contract, the commands and their results, each review's verdict, and what stayed unchecked.
+
+**One task.** State the outcome and the proof in one line:
+
+```text
+/jimmy:jimmy add a --json flag. text output stays byte-identical. verify both forms.
+```
+
+**A ticket.** Hand over the issue. [Ticket to PR](skills/jimmy/playbooks/ticket-to-pr.md) turns it into a contract, implements it, and opens a PR that links it:
+
+```text
+/jimmy:jimmy implement #123 and open a PR
+```
+
+**From a conversation to PRs.** For work bigger than one PR, run the pipeline in three steps. You hold a gate at each one.
+
+1. **Spec.** After talking the idea through, ask for a spec. [Intake](skills/jimmy/playbooks/intake.md) writes goals, non-goals, numbered scenarios, and open decisions with defaults. Confirm it, or change the decisions.
+   ```text
+   /jimmy:jimmy turn this conversation into a spec
+   ```
+2. **Plan.** [Multi-phase plan](skills/jimmy/playbooks/multi-phase-plan.md) splits the confirmed spec into PR-sized units in a `plan.yaml` ([format](docs/plan.md)). Each unit declares its files, the scenarios it covers, its risk, and whether a user drives it. Review the split, then say go. Your go records the spec's approval.
+3. **Run.** The plan names its runner, usually one of these two, or [Orchestrate](skills/jimmy/playbooks/orchestrate.md) for a standing program. [Autopilot-stack](skills/jimmy/playbooks/autopilot-stack.md) stops each PR at verified for you to land. [Autopilot-full](skills/jimmy/playbooks/autopilot-full.md) merges low-risk units itself. A unit that fires a review trigger or changes something a user drives still waits for your merge approval by name. Each PR carries an [attestation](docs/attestation.md) that its merge gate checks.
+
+Independent review runs whenever a change alters behavior. Edits that touch retries, identity, ownership, cancellation, permissions, migrations, or shared state also get a contract challenge before the first edit and a deep-tier reviewer. A review that only read code is labelled `static` in every report. Jimmy never posts replies or resolves threads without your authority for that action. It merges only units the approved plan marks auto-merge, and anything else only with your approval by name.
+
+Optional reviewer settings, such as counts and models, live in a TOML file described in [settings](docs/efficiency.md#settings). The [guide](docs/guide/README.md) has more prompts and the reasoning behind each habit.
+
 ## Use and maintain
 
 Start with [Jimmy](skills/jimmy/SKILL.md). Read the [efficiency rules](docs/efficiency.md) for task-wide budgets and capability fallbacks, and the [delegate contract](docs/delegation.md) when delegating. The [guide](docs/guide/README.md) covers the collection.
