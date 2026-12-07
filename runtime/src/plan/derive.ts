@@ -17,6 +17,15 @@ export type DerivedUnit = {
 
 export const reviewTier = (unit: Unit): ReviewTier => (unit.risk.length === 0 ? "fast" : "deep")
 
+// Stack mode: each unit's branch, and the branch its PR targets: its one
+// dependency's branch, or the plan's base for a root.
+export const unitBranch = (plan: Plan, id: UnitId): string => `jimmy/${plan.id}/${id}`
+
+export const parentBranch = (plan: Plan, unit: Unit): string => {
+  const [dependency] = unit.depends_on
+  return dependency === undefined ? plan.target.base : unitBranch(plan, dependency)
+}
+
 export const mergeMode = (unit: Unit): MergeMode => (unit.risk.length === 0 && !unit.interaction ? "auto" : "operator")
 
 export type Derivation =

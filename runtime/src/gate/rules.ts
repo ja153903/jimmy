@@ -1,4 +1,4 @@
-import { reviewTier } from "../plan/derive.ts"
+import { parentBranch, reviewTier } from "../plan/derive.ts"
 import { globMatches } from "../plan/glob.ts"
 import type { Plan, Unit } from "../plan/schema.ts"
 import { validatePlan, type SpecFile } from "../plan/validate.ts"
@@ -13,7 +13,30 @@ export type GateFailure = { readonly rule: GateRule; readonly message: string }
 export type CiState =
   | { readonly kind: "green" }
   | { readonly kind: "none" }
-  | { readonly kind: "not-green"; readonly checks: ReadonlyArray<string>; readonly missing: ReadonlyArray<string> }
+  | {
+      readonly kind: "not-green"
+      readonly failed: ReadonlyArray<string>
+      readonly pending: ReadonlyArray<string>
+      readonly missing: ReadonlyArray<string>
+    }
+
+// One word for the ledger and the reconciler: failed outranks missing, which
+// outranks pending, because only a failure needs a fix.
+export type CiSummary = "green" | "none" | "failed" | "missing" | "pending"
+
+export const ciSummary = (ci: CiState): CiSummary => {
+  switch (ci.kind) {
+    case "green":
+    case "none":
+      return ci.kind
+    case "not-green":
+      return ci.failed.length > 0 ? "failed" : ci.missing.length > 0 ? "missing" : "pending"
+    default: {
+      const exhaustive: never = ci
+      return exhaustive
+    }
+  }
+}
 
 // The review range's diff, observed by the runtime from git.
 export type ReviewDiff =
@@ -38,7 +61,11 @@ export type Observed = {
   readonly planFiles: ReadonlyArray<string>
 }
 
+// Stack mode: a unit's PR targets its dependency's branch, not the plan's base.
+export type GateMode = { readonly stack: boolean }
+
 export type GateInput = {
+  readonly mode: GateMode
   readonly plan: Plan
   readonly spec: SpecFile
   readonly unit: Unit
@@ -75,11 +102,13 @@ const isFinished = (entry: CiEntry): boolean =>
 
 // A re-run reports again under the same name, and the latest run decides. A
 // run that has not finished may have no start time yet, so any unfinished run
-// holds the name rather than sorting behind an older success.
-const nameIsGreen = (entries: ReadonlyArray<CiEntry>): boolean => {
-  if (!entries.every(isFinished)) return false
+// makes the name pending rather than sorting behind an older success.
+type NameState = "green" | "pending" | "failed"
+
+const nameState = (entries: ReadonlyArray<CiEntry>): NameState => {
+  if (!entries.every(isFinished)) return "pending"
   const latest = entries.reduce((newest, entry) => ((entry.startedAt ?? "") >= (newest.startedAt ?? "") ? entry : newest))
-  return isGreen(latest)
+  return isGreen(latest) ? "green" : "failed"
 }
 
 // A required check is satisfied only by a workflow's check run.
@@ -89,8 +118,14 @@ export const ciState = (entries: ReadonlyArray<CiEntry>, required: ReadonlyArray
   const reported = new Set(entries.map(requiredName))
   const missing = required.filter((name) => !reported.has(name))
   if (byName.size === 0 && missing.length === 0) return { kind: "none" }
-  const failing = [...byName.values()].filter((group) => !nameIsGreen(group)).flatMap((group) => group.slice(0, 1).map(ciName))
-  return failing.length === 0 && missing.length === 0 ? { kind: "green" } : { kind: "not-green", checks: failing, missing }
+  const groups = [...byName.values()]
+  const named = (state: NameState) =>
+    groups.filter((group) => nameState(group) === state).flatMap((group) => group.slice(0, 1).map(ciName))
+  const failed = named("failed")
+  const pending = named("pending")
+  return failed.length === 0 && pending.length === 0 && missing.length === 0
+    ? { kind: "green" }
+    : { kind: "not-green", failed, pending, missing }
 }
 
 const fail = (rule: GateRule, message: string): GateFailure => ({ rule, message })
@@ -101,7 +136,8 @@ const checkLiveHead = (pullRequest: PullRequestState): ReadonlyArray<GateFailure
     ...(pullRequest.state === "OPEN" ? [] : [fail(1, `the PR is ${pullRequest.state.toLowerCase()}, not open`)]),
     ...(pullRequest.isDraft ? [fail(1, "the PR is a draft")] : []),
     ...(ci.kind === "none" ? [fail(1, "no CI reported at head")] : []),
-    ...(ci.kind === "not-green" && ci.checks.length > 0 ? [fail(1, `CI is not green at head: ${ci.checks.join(", ")}`)] : []),
+    ...(ci.kind === "not-green" && ci.failed.length > 0 ? [fail(1, `CI failed at head: ${ci.failed.join(", ")}`)] : []),
+    ...(ci.kind === "not-green" && ci.pending.length > 0 ? [fail(1, `CI has not finished at head: ${ci.pending.join(", ")}`)] : []),
     ...(ci.kind === "not-green" ? ci.missing.map((name) => fail(1, `required check ${name} did not report at head`)) : [])
   ]
 }
@@ -183,15 +219,14 @@ const stricterOwners = (plan: Plan, unit: Unit, path: string): ReadonlyArray<Uni
       (other.risk.some((risk) => !unit.risk.includes(risk)) || (other.interaction && !unit.interaction))
   )
 
-const checkPlanMatch = ({ plan, spec, unit, attestation, pullRequest, observed }: GateInput): ReadonlyArray<GateFailure> => {
+const checkPlanMatch = ({ mode, plan, spec, unit, attestation, pullRequest, observed }: GateInput): ReadonlyArray<GateFailure> => {
   const revision = `${plan.id}@${plan.revision}`
-  const planFailures = validatePlan(plan, spec, { draft: false, stack: false })
+  const planFailures = validatePlan(plan, spec, { draft: false, stack: mode.stack })
+  const base = mode.stack ? parentBranch(plan, unit) : plan.target.base
   return [
     ...(attestation.plan === revision ? [] : [fail(6, `attestation names ${attestation.plan}, but the plan is ${revision}`)]),
     ...planFailures.map((failure) => fail(6, `plan check fails: ${failure.message}`)),
-    ...(pullRequest.baseRefName === plan.target.base
-      ? []
-      : [fail(6, `the PR targets ${pullRequest.baseRefName}, but the plan targets ${plan.target.base}`)]),
+    ...(pullRequest.baseRefName === base ? [] : [fail(6, `the PR targets ${pullRequest.baseRefName}, but it should target ${base}`)]),
     ...observed.changedPaths.flatMap((path) => [
       ...(unit.writes.some((glob) => globMatches(glob, path)) ? [] : [fail(6, `${path} is outside ${unit.id}'s writes`)]),
       ...(observed.planFiles.includes(path) ? [fail(6, `the PR changes ${path}, the plan or its spec`)] : []),

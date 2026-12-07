@@ -12,7 +12,7 @@ import {
   requireGitVersion,
   viewPullRequest
 } from "./observe.ts"
-import { checkGate, checkUnusableAttestation, ciState, type GateFailure, type PullRequestState } from "./rules.ts"
+import { checkGate, checkUnusableAttestation, ciState, type GateFailure, type GateMode, type PullRequestState } from "./rules.ts"
 import type { Sha } from "./schema.ts"
 
 export type GateResult =
@@ -31,7 +31,7 @@ export type GateResult =
 
 // Reads the plan, the PR, and git in the current directory, then applies the
 // gate. Observation happens here; every decision is in rules.ts.
-export const runGate = (number: number, planPath: string) =>
+export const runGate = (number: number, planPath: string, mode: GateMode) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const cwd = path.resolve(".")
@@ -67,7 +67,7 @@ export const runGate = (number: number, planPath: string) =>
       reviewDiff: yield* observeReviewDiff(cwd, attestation.success.review.range),
       planFiles: yield* planFilesInRepo(cwd, [path.resolve(planPath), path.join(loaded.planDir, plan.spec.path)])
     }
-    const failures = checkGate({ plan, spec, unit, attestation: attestation.success, pullRequest, observed })
+    const failures = checkGate({ mode, plan, spec, unit, attestation: attestation.success, pullRequest, observed })
     if (failures.length > 0) return held(failures)
     return {
       kind: "passed",

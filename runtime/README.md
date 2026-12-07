@@ -41,13 +41,21 @@ node src/cli.ts gate 42 --plan path/to/plan.yaml
 
 It observes the PR head, merge base, patch id, changed paths, and CI itself through git and `gh`, reads the PR's attestation block for the agent's evidence, and reports every failing rule at once. It never merges. Same exit codes. Every run prints what it could not observe yet: the review and challenge results come from the block until milestone 3 launches those runs, the plan file is trusted, and with an empty `target.required_checks` a required CI check that never reported is invisible to it.
 
+`jimmy run` (milestone 3a) shows what a run would do next:
+
+```sh
+node src/cli.ts run path/to/plan.yaml --dry-run
+```
+
+It requires the plan to pass `plan check --stack`, reads the run ledger beside the plan, looks up each started unit's PR, and prints every unit's next action, or why it waits, runs, or is blocked. It starts, pushes, and records nothing. Without `--dry-run` it exits 2 until milestone 3b.
+
 ## Roadmap
 
 Each milestone is useful on its own.
 
 1. **`jimmy plan check`.** Done.
 2. **`jimmy gate <pr>`.** Done. Computes the runtime-owned attestation fields from git and the forge, and checks the merge gate. The Markdown autopilot uses it as its enforcer.
-3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap.
+3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap. Built in slices: 3a, the ledger, the reconciler, and `--dry-run`, is done; 3b adds the executors (worktrees, `claude -p`, pushes and PRs); 3c adds the loop and crash recovery.
 4. **Auto-merge.** Merge units the approved plan marks `auto`. This milestone adds a GitHub App identity for agents, so the operator's approval is enforced by the forge, not by a record an agent could write.
 
 ## Design
@@ -55,6 +63,9 @@ Each milestone is useful on its own.
 - **Pure core, effects at the edges.** Validation, derivation, and the gate are pure functions over parsed data, so every rule is a table-driven test. Reading files, hashing, git, and the forge sit at the edge as effects, and their results are plain data the rules take as input.
 - **Parse at the boundary.** `plan.yaml` is decoded strictly with Effect Schema into branded types. Unknown keys and malformed values stop at the door.
 - **A reconciler, not durable workflows.** `jimmy run` will read the ledger and the forge each tick, compute actions with a pure function, and run them. It holds no memory between ticks, so a crash recovers by running again, and a replan is just new input. Durable per-unit workflows were considered and deferred: replanning would have to rewrite workflows already in flight.
+- **The ledger.** `ledger.jsonl` beside the plan is the run's memory: append-only JSON lines, one event per line, such as `started`, `dispatched`, `implemented`, `pushed`, `review`, `gated`, or `blocked`. A unit is verified when the gate passed at the head the runtime last pushed. A line that does not decode stops the run instead of being skipped. An agent launch is recorded before it starts, so a crash leaves a trace. Each unit's `started` event carries a fingerprint of its definition; a changed unit, or events from another plan revision, hold the whole run, because replanning is not supported yet.
+- **Stack by verification.** A dependent starts once its dependency is verified, not as soon as it exists. That gives up some parallelism down a stack, but nothing pushes after verification, so no branch ever needs a restack. Merge a stack only after every unit is verified: merging a parent early retargets its dependents' PRs, and the run blocks them.
+- **Bounded loops.** Two contract challenges with issues, two fixes, three reviews without a verdict, two failures in a row of one agent role, or thirty gate runs waiting on CI block the unit for a human. A PR head the runtime did not push, a closed or draft PR, or a gate failure that CI cannot explain blocks it at once.
 - **Conservative by default.** When the runtime cannot prove something safe, it treats it as unsafe. For example, two `writes` globs count as overlapping unless they provably are not, including on case-insensitive filesystems.
 
 ## Develop

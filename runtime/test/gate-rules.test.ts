@@ -1,7 +1,7 @@
 import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { attestationBlocks, readAttestation } from "../src/gate/extract.ts"
-import { checkGate, ciState, type GateInput, type Observed, type PullRequestState } from "../src/gate/rules.ts"
+import { checkGate, ciState, ciSummary, type GateInput, type Observed, type PullRequestState } from "../src/gate/rules.ts"
 import { Sha, type Attestation, type CiEntry } from "../src/gate/schema.ts"
 import { parsePlanText } from "../src/plan/load.ts"
 import type { Plan, Unit } from "../src/plan/schema.ts"
@@ -101,6 +101,7 @@ const observed: Observed = {
 }
 
 const input = (overrides: Partial<GateInput> & { attest?: Overrides } = {}): GateInput => ({
+  mode: { stack: false },
   plan,
   spec,
   unit: unitOf(overrides.attest?.unit ?? "P1"),
@@ -143,9 +144,9 @@ describe("checkGate", () => {
   })
 
   it.each<[string, PullRequestState]>([
-    ["pending CI", { ...green, ci: { kind: "not-green", checks: ["test"], missing: [] } }],
+    ["pending CI", { ...green, ci: { kind: "not-green", failed: [], pending: ["test"], missing: [] } }],
     ["absent CI", { ...green, ci: { kind: "none" } }],
-    ["a missing required check", { ...green, ci: { kind: "not-green", checks: [], missing: ["ci / test"] } }],
+    ["a missing required check", { ...green, ci: { kind: "not-green", failed: [], pending: [], missing: ["ci / test"] } }],
     ["a draft", { ...green, isDraft: true }],
     ["a closed PR", { ...green, state: "CLOSED" }]
   ])("holds %s under rule 1 (R3)", (_, pullRequest) => {
@@ -167,6 +168,21 @@ describe("checkGate", () => {
   it("holds a plan revision mismatch and a PR on another base", () => {
     expect(rules(input({ attest: { plan: "demo@1" } }))).toEqual([6])
     expect(rules(input({ pullRequest: { ...green, baseRefName: "release" } }))).toEqual([6])
+  })
+
+  it("in stack mode, expects a dependent's PR to target its dependency's branch (F1)", () => {
+    const p2 = {
+      unit: "P2",
+      scenarios: "  - { id: S2, status: covered, evidence: [0] }",
+      checks: `  - { kind: live, run: "drive S2", cwd: ".", exit: 0, result: "ok", tree: ${HEAD} }`,
+      challenge: "  status: pass",
+      review: `  tier: deep\n  range: ${BASE}..${HEAD}\n  mode: executed\n  verdict: pass\n  findings: []`
+    }
+    const changed = { ...observed, changedPaths: ["src/sync/replay/x.ts"] }
+    const stacked = { ...green, baseRefName: "jimmy/demo/P1" }
+    expect(checkGate(input({ mode: { stack: true }, attest: p2, observed: changed, pullRequest: stacked }))).toEqual([])
+    expect(rules(input({ mode: { stack: false }, attest: p2, observed: changed, pullRequest: stacked }))).toEqual([6])
+    expect(rules(input({ mode: { stack: true }, attest: p2, observed: changed }))).toEqual([6])
   })
 
   it("holds a PR that edits the plan or its spec", () => {
@@ -261,14 +277,14 @@ describe("ciState", () => {
   it("is green only when every latest run passes", () => {
     expect(ciState([], [])).toEqual({ kind: "none" })
     expect(ciState([run("test", "SUCCESS", "1"), { __typename: "StatusContext", context: "deploy", state: "SUCCESS" }], [])).toEqual({ kind: "green" })
-    expect(ciState([run("test", "", "1", "IN_PROGRESS")], [])).toEqual({ kind: "not-green", checks: ["ci / test"], missing: [] })
-    expect(ciState([run("test", "STALE", "1")], [])).toEqual({ kind: "not-green", checks: ["ci / test"], missing: [] })
+    expect(ciState([run("test", "", "1", "IN_PROGRESS")], [])).toEqual({ kind: "not-green", failed: [], pending: ["ci / test"], missing: [] })
+    expect(ciState([run("test", "STALE", "1")], [])).toEqual({ kind: "not-green", failed: ["ci / test"], pending: [], missing: [] })
   })
 
   it("never lets a commit status stand in for a check run of the same name", () => {
     const failed: CiEntry = { ...run("test", "FAILURE", "2026-12-01T10:00:00Z"), workflowName: "CI" }
     const posted: CiEntry = { __typename: "StatusContext", context: "CI / test", state: "SUCCESS", startedAt: "2026-12-01T10:05:00Z" }
-    expect(ciState([failed, posted], [])).toEqual({ kind: "not-green", checks: ["CI / test"], missing: [] })
+    expect(ciState([failed, posted], [])).toEqual({ kind: "not-green", failed: ["CI / test"], pending: [], missing: [] })
   })
 
   it("holds a queued re-run that has no start time behind an older success", () => {
@@ -278,23 +294,30 @@ describe("ciState", () => {
     expect(ciState([{ __typename: "StatusContext", context: "deploy", state: "PENDING" }], []).kind).toBe("not-green")
   })
 
+  it("summarizes CI for the ledger, failures first", () => {
+    expect(ciSummary({ kind: "not-green", failed: ["a"], pending: ["b"], missing: ["c"] })).toBe("failed")
+    expect(ciSummary({ kind: "not-green", failed: [], pending: ["b"], missing: ["c"] })).toBe("missing")
+    expect(ciSummary({ kind: "not-green", failed: [], pending: ["b"], missing: [] })).toBe("pending")
+    expect(ciSummary({ kind: "none" })).toBe("none")
+  })
+
   it("holds a required check that never reported, even when everything else passed", () => {
     const passed = run("lint", "SUCCESS", "1")
-    expect(ciState([passed], ["ci / test"])).toEqual({ kind: "not-green", checks: [], missing: ["ci / test"] })
-    expect(ciState([], ["ci / test"])).toEqual({ kind: "not-green", checks: [], missing: ["ci / test"] })
+    expect(ciState([passed], ["ci / test"])).toEqual({ kind: "not-green", failed: [], pending: [], missing: ["ci / test"] })
+    expect(ciState([], ["ci / test"])).toEqual({ kind: "not-green", failed: [], pending: [], missing: ["ci / test"] })
     expect(ciState([passed, run("test", "SUCCESS", "1")], ["ci / test"])).toEqual({ kind: "green" })
   })
 
   it("never lets a commit status satisfy a required check", () => {
     const posted: CiEntry = { __typename: "StatusContext", context: "ci / test", state: "SUCCESS" }
-    expect(ciState([run("lint", "SUCCESS", "1"), posted], ["ci / test"])).toEqual({ kind: "not-green", checks: [], missing: ["ci / test"] })
+    expect(ciState([run("lint", "SUCCESS", "1"), posted], ["ci / test"])).toEqual({ kind: "not-green", failed: [], pending: [], missing: ["ci / test"] })
   })
 
   it("never lets a workflowless check run satisfy or override a required check", () => {
     const impostor: CiEntry = { ...run("CI / test", "SUCCESS", "2026-12-01T10:05:00Z"), workflowName: null }
-    expect(ciState([impostor], ["CI / test"])).toEqual({ kind: "not-green", checks: [], missing: ["CI / test"] })
+    expect(ciState([impostor], ["CI / test"])).toEqual({ kind: "not-green", failed: [], pending: [], missing: ["CI / test"] })
     const real: CiEntry = { ...run("test", "FAILURE", "2026-12-01T10:00:00Z"), workflowName: "CI" }
-    expect(ciState([real, impostor], ["CI / test"])).toEqual({ kind: "not-green", checks: ["CI / test"], missing: [] })
+    expect(ciState([real, impostor], ["CI / test"])).toEqual({ kind: "not-green", failed: ["CI / test"], pending: [], missing: [] })
   })
 
   it("lets the latest re-run of a check decide, in either order", () => {
@@ -302,6 +325,6 @@ describe("ciState", () => {
     const rerun = run("test", "SUCCESS", "2026-12-07T11:00:00Z")
     expect(ciState([failed, rerun], [])).toEqual({ kind: "green" })
     expect(ciState([rerun, failed], [])).toEqual({ kind: "green" })
-    expect(ciState([rerun, { ...failed, startedAt: "2026-12-07T12:00:00Z" }], [])).toEqual({ kind: "not-green", checks: ["ci / test"], missing: [] })
+    expect(ciState([rerun, { ...failed, startedAt: "2026-12-07T12:00:00Z" }], [])).toEqual({ kind: "not-green", failed: ["ci / test"], pending: [], missing: [] })
   })
 })

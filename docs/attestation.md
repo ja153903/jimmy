@@ -86,11 +86,11 @@ A new head invalidates the attestation, with one exception: when the new head's 
 
 A `static` review never satisfies the live proof rule, and every report that cites it keeps the `static` label.
 
-A stacked PR targets its dependency's branch, so it fails the target check and holds until it is retargeted onto the plan's base.
+A stacked PR targets its dependency's branch. Without stack mode, it fails the target check and holds until it is retargeted onto the plan's base.
 
 ## Checking with the runtime
 
-When the [runtime](../runtime) is available, `jimmy gate <pr> --plan <plan.yaml>` checks the gate. Run it in a checkout of the plan's `target.repo`, with git 2.40 or later, because older `git patch-id` ignores file mode changes. It reads the PR through `gh`, fetches the PR head and base from `origin` when they are missing, computes `head`, `base`, and `patch_id` itself, and ignores any value the block gives for them. It never merges.
+When the [runtime](../runtime) is available, `jimmy gate <pr> --plan <plan.yaml>` checks the gate. With `--stack`, a unit's PR must target its dependency's branch, or the plan's base for a unit with no dependency, and the plan must pass the stack check. Run it in a checkout of the plan's `target.repo`, with git 2.40 or later, because older `git patch-id` ignores file mode changes. It reads the PR through `gh`, fetches the PR head and base from `origin` when they are missing, computes `head`, `base`, and `patch_id` itself, and ignores any value the block gives for them. It never merges.
 
 It exits 0 when every rule holds and prints the runtime fields, 1 when any rule fails or the block is missing, duplicated, or malformed, and 2 when it cannot run: a usage error, an unreadable plan, an older git, or a failing `gh` or `git`. Any nonzero exit means hold.
 
