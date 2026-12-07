@@ -6,6 +6,7 @@ A directory of coding skills shared by Claude Code and Codex. This repository is
 skills/       Skills and their references and assets
 agents/       Claude Code subagents the plugin ships
 docs/         Shared workflow guidance
+runtime/      Optional TypeScript runtime (Effect) that checks plans
 verification/ Workflow fixtures for evaluating Jimmy
 ```
 
@@ -70,7 +71,7 @@ Preserve invocation policy when editing: an explicit-only skill carries `disable
 
 ## Verify
 
-Jimmy is Markdown only: skills coordinate by linking to each other, and there are no scripts to run. After an edit, check that relative links resolve and that each `SKILL.md` keeps its frontmatter. Fresh-host behavior checks follow [the evaluation procedure](docs/evaluation.md).
+The skills are Markdown only: they coordinate by linking to each other. After an edit, check that relative links resolve and that each `SKILL.md` keeps its frontmatter. The optional runtime in `runtime/` needs Node 26 and pnpm: run `pnpm install`, `pnpm check`, and `pnpm test` there. `node runtime/src/cli.ts plan check <plan.yaml>` validates a plan against [the plan format](docs/plan.md). Fresh-host behavior checks follow [the evaluation procedure](docs/evaluation.md).
 
 ## Credit
 

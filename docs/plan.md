@@ -13,7 +13,7 @@ version: 1
 id: offline-sync
 revision: 1
 spec:
-  path: specs/offline-sync.md
+  path: spec.md
   sha256: 9f2c...e1        # spec file content at approval
   approved_by: ja153903
   approved_at: "2026-12-07T18:00:00Z"
@@ -54,7 +54,7 @@ units:
 | `version` | integer | Format version. This document defines `1`. |
 | `id` | slug | Stable plan identity across revisions. |
 | `revision` | integer | Starts at 1. Each replan increments it. |
-| `spec.path` | path | The spec the plan implements. |
+| `spec.path` | path | The spec the plan implements, relative to the plan file and inside its folder. The hash covers the file's raw bytes, so a line-ending or BOM change counts as an edit; a symlinked spec hashes its target. |
 | `spec.sha256` | hex | Hash of the spec file when a human approved it. |
 | `spec.approved_by`, `spec.approved_at` | string, quoted RFC 3339 | The human approval. Quote the timestamp so YAML keeps it a string. |
 | `target.repo`, `target.base` | string | Forge repository and the trunk units land on. |
@@ -63,7 +63,7 @@ units:
 | `units[].title` | string | One change, as a verb phrase. |
 | `units[].kind` | enum | `interface`, `refactor`, `feature`, `fix`, or `enabling`. |
 | `units[].depends_on` | unit ids | Units that must merge first, or that this unit stacks on. |
-| `units[].writes` | globs | Every path the unit may change. |
+| `units[].writes` | globs | Every file path the unit may change, relative to the repository root. Segments are literal text, `*` within a segment, or `**` as a whole segment. A bare directory names only that path; use `dir/**` for its contents. Braces, brackets, `?`, `!`, extglobs, `.` or `..` segments, `//`, a trailing `/`, and absolute paths are invalid. |
 | `units[].covers` | scenario ids | Scenarios this unit makes pass. |
 | `units[].risk` | enum list | [Review triggers](review.md#independent-review-triggers) the unit fires: `retries`, `identity`, `ownership`, `cancellation`, `permissions`, `migrations`, `shared-state`, `test-weakening`. Empty when none. |
 | `units[].interaction` | boolean | True when the unit changes something a user drives. |
@@ -71,12 +71,12 @@ units:
 
 ## Validity
 
-The runtime refuses a plan that fails any rule, and reports every failing rule at once.
+The runtime refuses a plan that fails any rule, and reports every failing rule at once. `jimmy plan check <plan.yaml>` in [`runtime/`](../runtime) checks rules 1 to 5; `--draft` checks rules 2 to 5 with empty approval fields, and `--stack` adds the one-dependency limit. It exits 0 on a pass, 1 on rule failures, and 2 when the plan cannot be read or parsed, the command is misused, or the tool fails. Treat any nonzero exit as hold.
 
 1. **Approved spec.** `spec.sha256` matches the spec file now. An edited spec needs a new approval.
 2. **Graph.** Unit ids are unique, every `depends_on` names a unit in the plan, and the graph has no cycle.
 3. **Coverage.** Every scenario appears in some unit's `covers`, and every id in a `covers` list names a scenario in `scenarios`. A unit with empty `covers` has kind `interface`, `refactor`, or `enabling`, and some unit depends on it.
-4. **Disjoint writes.** Two units where neither depends on the other, directly or transitively, have no overlapping `writes`. When overlap cannot be decided, treat the globs as overlapping.
+4. **Disjoint writes.** Two units where neither depends on the other, directly or transitively, have no overlapping `writes`. When overlap cannot be decided, treat the globs as overlapping. Two globs are disjoint only when, at the same segment position, both hold literal text that differs, or when they have different segment counts and neither contains `**`.
 5. **Live check.** A unit with `interaction: true` has at least one `live` check.
 
 The planner checks rules 2 to 5 before hand-back and leaves the `spec` approval fields empty. Rule 1 holds only after the operator approves the spec. Never fill the approval fields to pass it; a plan with empty approval fields is not executable.
