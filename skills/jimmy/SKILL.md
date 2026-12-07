@@ -11,6 +11,7 @@ Before persisted code edits, resolve the [repository contract](../../docs/reposi
 
 The lead inspects, implements one solution, verifies, and reviews the diff. For a reversible edit with clear ownership, work directly and run a focused check. For substantive work, read one matching playbook:
 
+- [Ticket to PR](playbooks/ticket-to-pr.md) for an issue or ticket to implement and deliver.
 - [PR review](../pr-review/SKILL.md) for a requested PR, branch, or diff review.
 - [Investigation](playbooks/investigation.md) for a read-only answer.
 - [Bug fix](playbooks/bug-fix.md) for a defect.
@@ -21,9 +22,9 @@ The lead inspects, implements one solution, verifies, and reviews the diff. For 
 
 Use [design choices](#design-choices) for unclear ownership or consequential interface choices. Use [swarm](../../docs/efficiency.md#swarm) or [arena](../../docs/efficiency.md#arena) only for their escalation triggers or an explicit request. Apply the task-wide budgets in efficiency across these workflows.
 
-Read the [review policy](../../docs/review.md) during planning and satisfy its [delivery requirements](../../docs/review.md#delivery) before reporting implementation complete or pushing, including local-only work. When independent review is required, open [interrogate](../interrogate/SKILL.md) and follow it directly. Before changing a retry, identity, ownership, permission, or cancellation guard, derive the [behavioral contract](../../docs/verification.md#behavioral-contract) and its paired cases.
+Read the [review policy](../../docs/review.md) during planning and satisfy its [delivery requirements](../../docs/review.md#delivery) before reporting implementation complete or pushing, including local-only work. When independent review is required, open [interrogate](../interrogate/SKILL.md) and follow it directly, starting with the [contract challenge](../../docs/review.md#contract-challenge) before the first edit. Before changing a retry, identity, ownership, permission, or cancellation guard, derive the [behavioral contract](../../docs/verification.md#behavioral-contract) and its paired cases.
 
-When PR delivery is in scope, follow [Opening a PR](playbooks/opening-a-pr.md) before publishing.
+When PR delivery is in scope, follow [Opening a PR](playbooks/opening-a-pr.md) before publishing. Reply on a PR or ticket, or resolve a review thread, only under the [external actions](../../docs/review.md#external-actions) rule.
 
 ## Design choices
 

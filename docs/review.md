@@ -28,9 +28,22 @@ Documentation, formatting, and symbol-only renames do not trigger independent re
 
 Use [interrogate](../skills/interrogate/SKILL.md) to run it.
 
+## Contract challenge
+
+When the planned change will fire an independent review trigger, run a contract challenge before the first edit. The diff review still runs afterward; the challenge does not replace it.
+
+The challenger is independent of the author and works from source only: the user's request, relevant documented behavior, the [behavioral contract](verification.md#behavioral-contract) with its paired cases, and read access to the current code. There is no diff yet. The challenger looks for:
+
+- a real consumer, caller, or retained client the contract ignores
+- an ordinary lifecycle event the contract would wrongly invalidate or wrongly allow
+- a plausible harmful fix that satisfies every planned check
+- a reading of the request the contract silently narrows or widens
+
+The challenger ends with `VERDICT: PASS` or `VERDICT: ISSUES` and cites file and line for each finding. Revise the contract and planned checks for confirmed findings before implementing. Record the challenge in the [evidence block](verification.md#evidence-records). If independence is unavailable, report the missing challenge; self-review does not substitute.
+
 ## Reviewer tier
 
-Match reviewer cost to the diff. A diff that trips only the general behavior-change trigger gets one reviewer on the host's faster model tier, carrying the correctness lens in its brief (for example `critic-deep` with a faster model override, or `critic-fast` briefed for correctness). Reserve the deep tier for a diff that trips a listed trigger above, an explicit request, or a fast review that surfaces a material concern it cannot settle. Configured or requested reviewer models take precedence.
+Match reviewer cost to the diff. A diff that trips only the general behavior-change trigger gets one reviewer on the host's faster model tier, carrying the correctness lens in its brief (for example `critic-deep` with a faster model override, or `critic-fast` briefed for correctness). Reserve the deep tier for a diff that trips a listed trigger above, an explicit request, or a fast review that surfaces a material concern it cannot settle. Requested reviewer models, a model named in the role's own definition, and [settings](efficiency.md#settings) take precedence in that order.
 
 The reviewer starts from the brief, opens only the callers and files needed to test a specific hypothesis, and stops once it reaches a verdict. A routine review should take about ten tool calls; exceeding that needs a named open question.
 
@@ -63,7 +76,10 @@ Record the review in the [evidence block](verification.md#evidence-records). No 
 - **Brief.** Write the [reviewer input](#reviewer-input) as one Markdown message: the request, the contract, the verification summary, and the complete output of `git diff <base>` plus untracked files. Give every reviewer the same brief.
 - **Base.** Use the pre-change revision for local work and the PR merge base (`git merge-base origin/<target> HEAD`) for PR delivery.
 - **Verdict.** The reviewer ends with `VERDICT: PASS` or `VERDICT: ISSUES` as the final nonblank line. Record who reviewed, the base and tree, the verdict, and each finding's disposition.
+- **Mode.** Record whether the reviewer executed anything. A review that only read code is `static`. A static PASS says the reviewer found no defect by reading; it does not prove runtime behavior.
 - **Coverage.** A PASS covers only the diff the reviewer was shown. When a later change touches a file that fired a trigger, the earlier PASS no longer covers it; brief again. An unresolved ISSUES on an overlapping file blocks delivery.
+
+Carry a static limit through every nested workflow. A delegate, a PR review inside babysit or autopilot, or a shipping lane that reviewed statically reports `static`, and every parent repeats it in its own report. No parent upgrades a static PASS to a runtime pass, and a summary never drops the limit.
 
 Apply the triggers above as written; never argue a fired trigger away.
 
@@ -71,7 +87,7 @@ If required independence is unavailable, report the missing review and do not cl
 
 ## Count and rounds
 
-Honor configured or explicitly requested reviewer counts. Otherwise use one independent reviewer and one round.
+Honor explicitly requested reviewer counts, then counts from [settings](efficiency.md#settings). Otherwise use one independent reviewer and one round.
 
 After fixes, recheck the changed scope and affected behavior. Repeat independent review when a fix introduces a new trigger or invalidates the earlier review, for example by changing the reviewed interpretation or the guarded logic itself.
 
@@ -82,6 +98,10 @@ Before reporting implementation work as complete, pushing commits, or publishing
 Run the applicable pre-publication checks locally or in an isolated environment. Check forge-only CI once the outgoing diff has been published and require it for merge readiness.
 
 If a required check or review fails or is missing, or confirmed findings remain unresolved, keep the work local and report the blocker and the evidence you have. For a PR already open, keep the new changes local until they meet the same requirements.
+
+## External actions
+
+Posting a reply on a PR, issue, or ticket and resolving a review thread are external actions. Take each only with the user's explicit authority for that kind of action in the current task, such as "reply to the review comments" or "resolve the threads you fixed". Authority to fix, push, babysit, or open a PR does not include replying or resolving. Without it, draft the reply in the report and leave the thread open. Resolve only threads whose finding you fixed or disproved, after the fix is pushed. Never resolve a thread a human reviewer must judge.
 
 ## Recurring PR findings
 

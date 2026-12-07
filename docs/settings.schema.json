@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ja153903/jimmy/docs/settings.schema.json",
+  "title": "Jimmy settings",
+  "description": "Parsed form of the optional Jimmy settings TOML file. See docs/efficiency.md#settings.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reviewers": {
+          "description": "Independent reviewers per required review.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "rounds": {
+          "description": "Review rounds before unresolved findings are reported.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "fast_model": {
+          "description": "Model for the faster reviewer tier. Never replaces a model named in a role's own definition.",
+          "type": "string",
+          "minLength": 1
+        },
+        "deep_model": {
+          "description": "Model for the deep reviewer tier. Never replaces a model named in a role's own definition.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

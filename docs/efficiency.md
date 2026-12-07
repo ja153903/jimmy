@@ -8,7 +8,7 @@ Inspect relevant code, implement one solution, run focused verification, review 
 
 Use the current session's native tools and supported schemas. Delegate a bounded task through an exposed agent tool, with a registered role or the role lens in the brief; Markdown reference files do not register roles. Without delegation, work directly and disclose any missing independent review. Do not guess model aliases, background fields, cloud execution, or isolation support.
 
-Use discoverable skill locations from the current host's instructions when authoring skills. Read model preferences only from an explicitly configured location, and only when selecting a delegate; inherit the parent when no supported override exists. Retrieve chat history only through an exposed tool for the intended chat or an exact supplied transcript path.
+Use discoverable skill locations from the current host's instructions when authoring skills. Read [settings](#settings) only when selecting a delegate or reviewer; inherit the parent when no supported override exists. Retrieve chat history only through an exposed tool for the intended chat or an exact supplied transcript path.
 
 Future wakeups need an exposed scheduling tool and authorization for recurring work. If absent, finish the active session's work and report the next action and continuation limit. Use the repository's real checks and verify actual PR state through an available forge tool or CLI. A skill cannot grant an unavailable capability or authorize external messages, publishing, or merging.
 
@@ -31,7 +31,28 @@ A failed check requires diagnosis and repair, not abandonment to meet a budget. 
 
 Cost scales with turns times context, since every turn rereads it. Ground once and reuse file pointers and a short finding summary; reopen changed files or investigate unresolved evidence. Read the sections you need rather than whole files, and avoid reprinting diffs and output already seen. Delegates follow the [delegate contract](delegation.md). The lead synthesizes results directly, without a separate explainer or judge by default.
 
-Read host model preferences only when selecting a delegate. Default to inheritance and supported tools. Honor valid configured model and effort choices. If choosing an effort level, use the lowest exposed level appropriate to the slice and raise it for demonstrated difficulty. Choose reviewer models by the [reviewer tier](review.md#reviewer-tier).
+Read [settings](#settings) only when selecting a delegate. Default to inheritance and supported tools. Honor valid configured model and effort choices. If choosing an effort level, use the lowest exposed level appropriate to the slice and raise it for demonstrated difficulty. Choose reviewer models by the [reviewer tier](review.md#reviewer-tier).
+
+## Settings
+
+Jimmy settings are optional. Load them lazily: read the file at the decision that uses it (choosing a delegate model, a reviewer model, or a reviewer count or round limit), never at workflow start, and reuse the parsed values for the rest of the task. Look only at the path in `JIMMY_SETTINGS`, else `~/.config/jimmy/settings.toml`. A missing file means defaults. A file that fails to parse, or a value outside [the settings schema](settings.schema.json), means defaults for the affected key; report the invalid key once.
+
+```toml
+[review]
+reviewers = 1                 # independent reviewers per required review
+rounds = 1                    # review rounds before reporting unresolved findings
+fast_model = "sonnet"         # model for the faster reviewer tier
+deep_model = "opus"           # model for the deep reviewer tier
+```
+
+Precedence, highest first:
+
+1. The user's request in the current task.
+2. A model named explicitly in the role's own definition: the `model:` frontmatter of a Markdown agent in `agents/`, or `model` in its `.codex/agents/*.toml` counterpart. A settings value never replaces that choice.
+3. The `[review]` preferences in the settings file.
+4. The host's inherited model and this policy's defaults.
+
+Use a setting only when the host exposes the named model; otherwise inherit and disclose the substitution. Settings tune cost and count. They never waive a required review, a contract challenge, or a repository check.
 
 ## Verification and finish
 
@@ -41,7 +62,7 @@ Use [verification evidence](verification.md) to reuse checks only while their in
 
 First identify the uncertainty that sketches or a small experiment cannot resolve. For ordinary design choices, use [design choices](../skills/jimmy/SKILL.md#design-choices) and implement once. An explicit arena request takes precedence.
 
-State the artifact, acceptance checks, selection rule, and concrete comparison criteria before spawning. Default to two candidates in separate checkouts or output directories, charged against the task-wide [efficiency budget](#escalation-and-budgets). Use the [delegate contract](delegation.md), supported host tools, and valid model preferences. Do not assume model diversity when both candidates inherit the same model.
+State the artifact, acceptance checks, selection rule, and concrete comparison criteria before spawning. Default to two candidates in separate checkouts or output directories, charged against the task-wide [efficiency budget](#escalation-and-budgets). Use the [delegate contract](delegation.md), supported host tools, and valid [settings](#settings). Do not assume model diversity when both candidates inherit the same model.
 
 Candidates receive the same task and constraints without seeing each other's results. The lead inspects the outputs and verification evidence and selects a base against the criteria. No separate judge by default. A requested cross-judge or a named unresolved risk can justify one within the review budget.
 

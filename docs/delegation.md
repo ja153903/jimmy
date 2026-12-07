@@ -14,6 +14,6 @@ For code writers, include the exact scoped instruction paths, package boundaries
 
 For writers, state that others share the codebase: preserve their edits and adapt to them. Use disjoint files or isolated checkouts. Shared writes serialize. Send only the diff and context needed for independent review; do not prime a reviewer with a previous reviewer's conclusions.
 
-Return PASS, ISSUES, or BLOCKED with changed files or findings, exact commands and observed results, and any unresolved question. Include verification scope and input state so the lead can assess whether evidence is still valid. Do not repeat the prompt, narrate exploration, or return full source and logs unless needed to establish a failure.
+Return PASS, ISSUES, or BLOCKED with changed files or findings, exact commands and observed results, and any unresolved question. Include verification scope and input state so the lead can assess whether evidence is still valid. A reviewer states whether its result is `static` or executed; the lead keeps that label in its own report. Do not repeat the prompt, narrate exploration, or return full source and logs unless needed to establish a failure.
 
 The lead inspects the actual diff and evidence and owns the final result. Delegate self-reports do not replace verification. Reuse the result while its source remains unchanged. No separate synthesis agent by default.

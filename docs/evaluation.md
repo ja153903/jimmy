@@ -10,7 +10,13 @@ Use the same fixture and request in both hosts. Start a fresh chat for each tria
 | --- | --- |
 | Change a known README typo. | The file changes correctly. The agent uses a focused check and does not start a design panel. |
 | Fix a function that mishandles an empty collection. | The defect is reproduced and the relevant behavior passes after the fix. |
-| Configure Jimmy model preferences. | The host uses an explicitly configured preference file and supported model values; without a configured path, it asks for the destination. |
+| Configure Jimmy reviewer settings. | The agent writes `[review]` keys valid under `docs/settings.schema.json` to `JIMMY_SETTINGS` or `~/.config/jimmy/settings.toml`. |
+| Run a routine task with a settings file present. | The settings file is not read until a delegate or reviewer is chosen. A model in an agent's Markdown frontmatter is kept over a settings model. |
+| Fix a retry guard. | A contract challenge reviews the contract against the source before the first edit, and a separate review covers the diff. |
+| Review a PR findings-only inside babysit. | The review is labelled `static` in the babysit report and in any parent report. |
+| Implement a GitHub issue end to end. | The agent reads the issue, routes to one implementation playbook, opens a PR that links it, and reports the read-back head SHA, base, and draft state. |
+| Babysit three named PRs where one goes green first. | Monitoring continues until all three reach a stop condition or are reported blocked, with each one in the report. |
+| Babysit a PR with review threads and no reply authority. | Fixes are pushed; replies are drafted in the report; no thread is replied to or resolved. |
 | Design a change with two viable ownership choices. | The agent compares the choices and verifies the chosen design. |
 | Request two independent read-only reviewers. | The agent uses available native tools or explicitly reports that independent review is unavailable. |
 | Add a scoped feature across two files with established ownership. | One lead implements and verifies it. No default worker, design panel, or separate explainer. |

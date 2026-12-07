@@ -44,7 +44,7 @@ flowchart LR
     H --> I[Verify]
 ```
 
-The panel comes from your `/setup-jimmy` configuration, and you can adjust it per task. Ask for more candidates when the decision matters, fewer when it doesn't:
+The panel uses the default budgets in [efficiency](../efficiency.md), and you can adjust it per task. Ask for more candidates when the decision matters, fewer when it doesn't:
 
 ```text
 /jimmy arena this, 5 candidates. the cache key format is expensive to change later.

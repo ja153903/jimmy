@@ -35,7 +35,7 @@ Start a new chat after installation. Invoke `jimmy` in Codex or `/jimmy:jimmy` i
 
 Start with [Jimmy](skills/jimmy/SKILL.md). Read the [efficiency rules](docs/efficiency.md) for task-wide budgets and capability fallbacks, and the [delegate contract](docs/delegation.md) when delegating. The [guide](docs/guide/README.md) covers the collection.
 
-Edit `skills/` and supporting resources directly. Instructions use the current session's available tools. Agent briefs do not register host roles. Model selection, history access, cloud execution, and scheduling depend on the host's actual capabilities.
+Edit `skills/` and supporting resources directly. Instructions use the current session's available tools. Agent briefs do not register host roles. Model selection, history access, cloud execution, and scheduling depend on the host's actual capabilities. Optional reviewer settings live in a TOML file described in [settings](docs/efficiency.md#settings) and validated by [its schema](docs/settings.schema.json).
 
 Preserve invocation policy when editing: an explicit-only skill carries `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`. Both metadata files coexist beside the same instructions.
 

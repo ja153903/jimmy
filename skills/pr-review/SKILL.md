@@ -13,7 +13,7 @@ Return actionable findings and an honest account of coverage. Use this procedure
 
 ### Establish the review contract
 
-Apply the shared [review policy](../../docs/review.md), [verification evidence](../../docs/verification.md), and [efficiency rules](../../docs/efficiency.md). Preserve explicitly configured review limits and host model preferences. A findings-only review defaults to static inspection unless the user authorizes execution. Carry command limits, review scope, and authorized writes into reviewer briefs. Review preferences do not weaken required implementation checks.
+Apply the shared [review policy](../../docs/review.md), [verification evidence](../../docs/verification.md), and [efficiency rules](../../docs/efficiency.md). Preserve explicitly configured review limits and model choices in the [settings](../../docs/efficiency.md#settings) precedence. A findings-only review defaults to static inspection unless the user authorizes execution; label its result `static`, and keep the label when the review runs inside another workflow. Carry command limits, review scope, and authorized writes into reviewer briefs. Review preferences do not weaken required implementation checks.
 
 Identify the target, base, head, and intended behavior from the request, PR description, linked requirements, and repository instructions. Check the author's interpretation against the requirements. Record inaccessible requirements and consequential ambiguity as coverage gaps. For a stack, use the actual parent as the base and account for earlier dependencies.
 
