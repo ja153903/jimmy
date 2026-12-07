@@ -1,5 +1,6 @@
 import { Data, Effect, Option, Path, Result, Schema, SchemaIssue } from "effect"
 import { realpathSync } from "node:fs"
+import { parseJson } from "../json.ts"
 import { run, runText } from "../process.ts"
 import { isReviewRange, type ReviewDiff } from "./rules.ts"
 import { decodePullRequest, PULL_REQUEST_FIELDS, Sha, type PullRequest } from "./schema.ts"
@@ -23,14 +24,6 @@ const git = (cwd: string, args: ReadonlyArray<string>, stdin?: Uint8Array) =>
 
 const gitText = (cwd: string, args: ReadonlyArray<string>) =>
   git(cwd, args).pipe(Effect.map((bytes) => new TextDecoder().decode(bytes)))
-
-const parseJson = (text: string): Result.Result<unknown, string> => {
-  try {
-    return Result.succeed(JSON.parse(text))
-  } catch (error) {
-    return Result.fail(error instanceof Error ? error.message : String(error))
-  }
-}
 
 export const viewPullRequest = (repo: string, number: number) =>
   Effect.gen(function* () {

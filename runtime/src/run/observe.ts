@@ -1,6 +1,7 @@
 import { Effect, Result, Schema, SchemaIssue } from "effect"
 import { ForgeMalformed } from "../gate/observe.ts"
 import { Sha } from "../gate/schema.ts"
+import { parseJson } from "../json.ts"
 import { unitBranch } from "../plan/derive.ts"
 import type { Plan, UnitId } from "../plan/schema.ts"
 import { runText } from "../process.ts"
@@ -21,14 +22,6 @@ const ListedPullRequest = Schema.Struct({
 })
 
 const decodeListed = Schema.decodeUnknownResult(Schema.Array(ListedPullRequest), { errors: "all" })
-
-const parseJson = (text: string): Result.Result<unknown, string> => {
-  try {
-    return Result.succeed(JSON.parse(text))
-  } catch (error) {
-    return Result.fail(error instanceof Error ? error.message : String(error))
-  }
-}
 
 export const listBranchPullRequests = (repo: string, branch: string) =>
   Effect.gen(function* () {
