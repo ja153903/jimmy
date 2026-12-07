@@ -71,7 +71,10 @@ export const Plan = Schema.Struct({
   }),
   target: Schema.Struct({
     repo: Schema.NonEmptyString,
-    base: Schema.NonEmptyString
+    base: Schema.NonEmptyString,
+    // CI check runs, by GitHub's "workflow / job" name, that must pass at
+    // head. Required so the planner decides; an empty list is a stated choice.
+    required_checks: Schema.Array(Schema.NonEmptyString)
   }),
   scenarios: Schema.Record(ScenarioId, Schema.NonEmptyString),
   units: Schema.NonEmptyArray(Unit)

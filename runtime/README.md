@@ -33,25 +33,33 @@ node src/cli.ts plan check path/to/plan.yaml --stack   # adds the one-dependency
 
 It reports every failing rule at once, and on a pass prints each unit's wave, review tier, live-check requirement, and merge mode. It exits 0 on a pass, 1 on rule failures, and 2 for anything else. Callers treat any nonzero exit as hold. The plan's scenario text is not yet checked against the spec, and the output says so.
 
+`jimmy gate` checks a PR against the [merge gate](../docs/attestation.md#gate), run from a checkout of the plan's target repository:
+
+```sh
+node src/cli.ts gate 42 --plan path/to/plan.yaml
+```
+
+It observes the PR head, merge base, patch id, changed paths, and CI itself through git and `gh`, reads the PR's attestation block for the agent's evidence, and reports every failing rule at once. It never merges. Same exit codes. Every run prints what it could not observe yet: the review and challenge results come from the block until milestone 3 launches those runs, the plan file is trusted, and with an empty `target.required_checks` a required CI check that never reported is invisible to it.
+
 ## Roadmap
 
 Each milestone is useful on its own.
 
 1. **`jimmy plan check`.** Done.
-2. **`jimmy gate <pr>`.** Compute the runtime-owned attestation fields from git and the forge, and check the merge gate. The Markdown autopilot can use it as its enforcer right away.
+2. **`jimmy gate <pr>`.** Done. Computes the runtime-owned attestation fields from git and the forge, and checks the merge gate. The Markdown autopilot uses it as its enforcer.
 3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap.
 4. **Auto-merge.** Merge units the approved plan marks `auto`. This milestone adds a GitHub App identity for agents, so the operator's approval is enforced by the forge, not by a record an agent could write.
 
 ## Design
 
-- **Pure core, effects at the edges.** Validation, derivation, and the gate are pure functions over parsed data, so every rule is a table-driven test. Reading files, hashing, git, and the forge sit at the edge as Effect services.
+- **Pure core, effects at the edges.** Validation, derivation, and the gate are pure functions over parsed data, so every rule is a table-driven test. Reading files, hashing, git, and the forge sit at the edge as effects, and their results are plain data the rules take as input.
 - **Parse at the boundary.** `plan.yaml` is decoded strictly with Effect Schema into branded types. Unknown keys and malformed values stop at the door.
 - **A reconciler, not durable workflows.** `jimmy run` will read the ledger and the forge each tick, compute actions with a pure function, and run them. It holds no memory between ticks, so a crash recovers by running again, and a replan is just new input. Durable per-unit workflows were considered and deferred: replanning would have to rewrite workflows already in flight.
 - **Conservative by default.** When the runtime cannot prove something safe, it treats it as unsafe. For example, two `writes` globs count as overlapping unless they provably are not, including on case-insensitive filesystems.
 
 ## Develop
 
-Requires Node 26, which runs the TypeScript sources directly, and pnpm.
+Requires Node 26, which runs the TypeScript sources directly, and pnpm. `jimmy gate` also needs git 2.40 or later and an authenticated `gh`.
 
 ```sh
 pnpm install

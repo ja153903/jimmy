@@ -27,7 +27,7 @@ revision: 1
 spec:
   path: spec.md
 ${approval}
-target: { repo: owner/name, base: main }
+target: { repo: owner/name, base: main, required_checks: [] }
 scenarios:
   S1: Scenario one.
 units:

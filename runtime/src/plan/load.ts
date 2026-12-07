@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { Data, Effect, FileSystem, Path, Result, SchemaIssue } from "effect"
-import { parseDocument } from "yaml"
+import { parseYamlData } from "../yaml.ts"
 import { decodePlan, type Plan } from "./schema.ts"
 import { specPathError, type SpecFile } from "./validate.ts"
 
@@ -19,26 +19,13 @@ export class PlanMalformed extends Data.TaggedError("PlanMalformed")<{
 
 export type LoadedPlan = { readonly plan: Plan; readonly planDir: string }
 
-// YAML 1.2 core schema keeps an unquoted timestamp a string and rejects
-// duplicate keys; every syntax error is collected.
 export const parsePlanText = (text: string): Result.Result<Plan, ReadonlyArray<string>> => {
-  const document = parseDocument(text, { version: "1.2", schema: "core", uniqueKeys: true, prettyErrors: false })
-  if (document.errors.length > 0) return Result.fail(document.errors.map((error) => error.message))
-  const json = toPlainData(document)
-  if (Result.isFailure(json)) return Result.fail(json.failure)
-  const decoded = decodePlan(json.success)
+  const data = parseYamlData(text)
+  if (Result.isFailure(data)) return Result.fail(data.failure)
+  const decoded = decodePlan(data.success)
   return Result.isSuccess(decoded)
     ? Result.succeed(decoded.success)
     : Result.fail([SchemaIssue.makeFormatterDefault()(decoded.failure.issue)])
-}
-
-// toJS throws on alias expansion beyond yaml's limit; that is malformed input.
-const toPlainData = (document: ReturnType<typeof parseDocument>): Result.Result<unknown, ReadonlyArray<string>> => {
-  try {
-    return Result.succeed(document.toJS())
-  } catch (error) {
-    return Result.fail([error instanceof Error ? error.message : String(error)])
-  }
 }
 
 export const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex")

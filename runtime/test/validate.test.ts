@@ -29,7 +29,7 @@ revision: 1
 spec:
   path: ${options.specPath ?? "spec.md"}
 ${options.approval ?? ""}
-target: { repo: owner/name, base: main }
+target: { repo: owner/name, base: main, required_checks: [] }
 scenarios:
 ${(options.scenarios ?? ["S1"]).map((id) => `  ${id}: Scenario ${id}.`).join("\n")}
 units:
@@ -228,6 +228,11 @@ describe("parsing", () => {
     const ten = (name: string) => `[${Array.from({ length: 10 }, () => `*${name}`).join(", ")}]`
     const bomb = `a: &a [x, x, x, x, x, x, x, x, x, x]\nb: &b ${ten("a")}\nc: &c ${ten("b")}\nd: ${ten("c")}\n`
     expect(Result.isFailure(parsePlanText(bomb))).toBe(true)
+  })
+
+  it("requires target.required_checks", () => {
+    const text = planYaml({ units: simpleUnits }).replace(", required_checks: []", "")
+    expect(Result.isFailure(parsePlanText(text))).toBe(true)
   })
 
   it("rejects duplicate keys", () => {

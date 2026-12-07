@@ -20,6 +20,7 @@ spec:
 target:
   repo: owner/name
   base: main
+  required_checks: [CI / test, CI / lint]
 scenarios:
   S1: Edits made offline appear on the server after reconnect.
   S2: A conflicting edit keeps both versions and flags the conflict.
@@ -58,6 +59,7 @@ units:
 | `spec.sha256` | hex | Hash of the spec file when a human approved it. |
 | `spec.approved_by`, `spec.approved_at` | string, quoted RFC 3339 | The human approval. Quote the timestamp so YAML keeps it a string. |
 | `target.repo`, `target.base` | string | Forge repository and the trunk units land on. |
+| `target.required_checks` | list of strings | CI check runs that must pass at every unit's head, by GitHub's `workflow / job` name. Required; an empty list states that the gate checks only what reported. Only a check run from a workflow satisfies one, never a commit status or a check run posted outside a workflow. |
 | `scenarios` | map of id to text | Acceptance scenarios, copied verbatim from the spec without the goal tag. Omit scenarios the spec marks `Removed.` |
 | `units[].id` | string | Unique within the plan. Used as the PR id. |
 | `units[].title` | string | One change, as a verb phrase. |
@@ -111,4 +113,4 @@ Replan when a unit reports that the split is wrong, such as a hidden coupling or
 - A merged unit cannot change. Add a new unit instead.
 - Changing a unit's `writes`, `covers`, `risk`, `interaction`, or `verify` invalidates its attestations. Its next head needs fresh evidence. Other units keep their evidence and restamp `plan` to the new revision.
 - A revised plan must pass every validity rule before the runtime schedules from it.
-- A revision that removes a `risk` entry or sets `interaction` to false loosens a gate and needs the operator's approval.
+- A revision that removes a `risk` entry, sets `interaction` to false, or removes a `required_checks` entry loosens a gate and needs the operator's approval.
