@@ -81,7 +81,7 @@ continue
 keep going until done
 ```
 
-Short works because the playbook holds the structure, and a Custom Mode keeps `/jimmy` in context on every turn. [Set up pstack](./01-setup.md#run-your-first-task) shows how to start one. Your words carry the intent, and the skill carries the rigor.
+Short works because the playbook already loaded in the conversation holds the structure. [Set up Jimmy](./01-setup.md) covers installing and invoking it. Your words carry the intent, and the skill carries the rigor.
 
 ## Switch tasks with "new task"
 
