@@ -67,6 +67,7 @@ After the repository checks pass, focus independent review on what those checks 
 Record in task state:
 
 - the review trigger, or the concrete reason no trigger applies
+- the latest review request, with its reviewed `<base>..<tree>`, mode, and verdict
 - the reviewed input state (commit plus relevant staged, unstaged, and untracked files)
 - findings
 - disposition of each finding
@@ -77,7 +78,7 @@ Record the review in the [evidence block](verification.md#evidence-records). No 
 - **Base.** Use the pre-change revision for local work and the PR merge base (`git merge-base origin/<target> HEAD`) for PR delivery.
 - **Verdict.** The reviewer ends with `VERDICT: PASS` or `VERDICT: ISSUES` as the final nonblank line. Record who reviewed, the base and tree, the verdict, and each finding's disposition.
 - **Mode.** Record whether the reviewer executed anything. A review that only read code is `static`. A static PASS says the reviewer found no defect by reading; it does not prove runtime behavior.
-- **Coverage.** A PASS covers only the diff the reviewer was shown. When a later change touches a file that fired a trigger, the earlier PASS no longer covers it; brief again. An unresolved ISSUES on an overlapping file blocks delivery.
+- **Coverage.** A PASS covers only the diff the reviewer was shown. When a later change touches a file that fired a trigger, the earlier PASS no longer covers it; brief again. An unresolved ISSUES on an overlapping file blocks delivery. The latest verdict governs: a PASS on a narrow path is superseded by ISSUES on an expanded path, and a fix for those ISSUES that changes behavior or a triggering file needs a renewed verdict under this rule.
 
 Carry a static limit through every nested workflow. A delegate, a PR review inside babysit or autopilot, or a shipping lane that reviewed statically reports `static`, and every parent repeats it in its own report. No parent upgrades a static PASS to a runtime pass, and a summary never drops the limit.
 
@@ -93,7 +94,7 @@ After fixes, recheck the changed scope and affected behavior. Repeat independent
 
 ## Delivery
 
-Before reporting implementation work as complete, pushing commits, or publishing a PR, verify the actual diff against the behavioral contract and required repository checks. When independent review is required, confirm a passing review covers that diff and its confirmed findings are resolved. Reuse valid evidence across local handoff and PR preparation. Recheck affected behavior and renew review coverage after changes that invalidate it.
+Before reporting implementation work as complete, pushing commits, or publishing a PR, verify the actual diff against the behavioral contract and required repository checks. When independent review is required, compare the outgoing diff with the `<base>..<tree>` recorded for the latest verdict, and confirm that verdict is a PASS covering it with its confirmed findings resolved. If an edit since then invalidates that coverage, obtain a renewed verdict before pushing. Reuse valid evidence across local handoff and PR preparation. Recheck affected behavior and renew review coverage after changes that invalidate it.
 
 Run the applicable pre-publication checks locally or in an isolated environment. Check forge-only CI once the outgoing diff has been published and require it for merge readiness.
 

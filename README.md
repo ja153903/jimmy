@@ -30,7 +30,7 @@ Claude Code:
 /plugin install jimmy@jimmy
 ```
 
-Start a new chat after installation. Invoke `jimmy` in Codex or `/jimmy:jimmy` in Claude Code. If you installed from an old `plugins/dist/...` marketplace, replace that registration with the repository root. Keep one Jimmy installation per host.
+Start a new chat after installation. Invoke `jimmy` in Codex or `/jimmy:jimmy` in Claude Code. If you installed from an old `plugins/dist/...` marketplace, replace that registration with the repository root. Keep one Jimmy installation per host. After replacing one, check the effective settings as [setup](docs/guide/01-setup.md#after-replacing-jimmy) describes.
 
 ## How to use it
 

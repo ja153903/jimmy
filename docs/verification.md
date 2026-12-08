@@ -35,6 +35,7 @@ Plan verification during planning, not after implementation.
 | Lifecycle behavior changes | List the transitions the operation crosses (create, update, retry, reconnect, reload, teardown, migration) and check the supported ones the change can reach, not only the steady state. |
 | Existing formal coverage applies | Find existing types, schemas, property tests, model checks, or contract tests covering the changed path. Extend them instead of adding a weaker parallel check, and keep them passing. Never relax a formal check to make the change pass. |
 | Ordering, retries, ownership, or shared state changes | State the invariant, relevant events, user harm, and which event orderings the chosen checks cover. |
+| Task or repository calls for visual proof | Decide during planning which action and resulting state the proof must show. Capture it on the PR build while the app and test account are available, and keep the exportable original so it can be attached later without rebuilding the fixture. After publishing, read back the PR body or comment to confirm the attachment. Record which paths the capture covers and any material gaps. A findings-only PR review stays static by default. |
 | Tool or environment is unavailable | Complete independent checks and report the precise remaining gap. |
 
 The linked generator skills are explicit-only for implicit routing; when a row requires one, open its SKILL.md and follow it.
@@ -62,6 +63,7 @@ Evidence is plain Markdown in task state and the final report. No script, databa
 **Challenge.** <reviewer> on the contract: VERDICT: PASS | ISSUES (<disposition>) | not required | missing
 **Review.** <trigger or why none>; <reviewer> on <base>..<tree>, <static | executed>: VERDICT: PASS | ISSUES (<findings and disposition>) | missing
 **Publication.** <PR URL, read-back head SHA, base, draft state> | not published
+**Visual proof.** <action and state shown, paths covered, attachment read back> | not required
 **Gaps.** <what was not covered>
 ```
 

@@ -16,4 +16,6 @@ For writers, state that others share the codebase: preserve their edits and adap
 
 Return PASS, ISSUES, or BLOCKED with changed files or findings, exact commands and observed results, and any unresolved question. Include verification scope and input state so the lead can assess whether evidence is still valid. A reviewer states whether its result is `static` or executed; the lead keeps that label in its own report. Do not repeat the prompt, narrate exploration, or return full source and logs unless needed to establish a failure.
 
+While a delegate runs, do independent work if there is any; do not poll it or read files to pass the time. If the launch receipt says the host resumes you when the delegate finishes, yield to it. Otherwise wait through a completion subscription the host supports, or one blocking wait if that is all it offers. If the host offers neither, report the gap rather than polling. Fetch the result once the delegate finishes.
+
 The lead inspects the actual diff and evidence and owns the final result. Delegate self-reports do not replace verification. Reuse the result while its source remains unchanged. No separate synthesis agent by default.
