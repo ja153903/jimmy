@@ -85,7 +85,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
     if (unit === undefined) return yield* new RunStateMissing({ reason: `unit ${action.unit} is not in the plan` })
     const unitRefs = refs(plan, unit.id)
     const branch = unitBranch(plan, unit.id)
-    const brief: BriefInput = { unit, spec: context.spec, branch }
+    const brief: BriefInput = { unit, spec: context.spec, branch, limits: environment }
     const repoWrite = locks.repo.withPermits(1)
 
     const meta = () => ({ unit: unit.id, revision: plan.revision, at: new Date().toISOString() })
@@ -111,7 +111,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
       readonly action: DispatchedAction
       readonly sha: Sha
       readonly branch: string | undefined
-      readonly agent: string
+      readonly agent: string | undefined
       readonly model: string | undefined
       readonly readOnly: boolean
       readonly prompt: string
@@ -159,7 +159,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           action: action.kind,
           sha: yield* startSha,
           branch: undefined,
-          agent: "jimmy:jimmy-agent",
+          agent: undefined,
           model: undefined,
           readOnly: true,
           prompt: contractBrief(brief, revise),
@@ -180,7 +180,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           action: "challenge",
           sha: yield* startSha,
           branch: undefined,
-          agent: "jimmy:critic-deep",
+          agent: "jimmy:reviewer",
           model: undefined,
           readOnly: true,
           prompt: challengeBrief(brief, yield* latestContract),
@@ -204,15 +204,20 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           action: action.kind,
           sha: from,
           branch,
-          agent: "jimmy:jimmy-agent",
+          agent: undefined,
           model: undefined,
           readOnly: false,
           prompt: implementBrief(brief, contract, action.kind === "fix" ? { cause: action.cause, findings: action.findings } : undefined),
           schema: ImplementationOutput,
           after: (session, dir, output) =>
             Effect.gen(function* () {
-              const implementation = decodeImplementation(unit, contract, output)
-              if (Result.isFailure(implementation)) return implementation
+              const decoded = decodeImplementation(unit, contract, output)
+              if (Result.isFailure(decoded)) return decoded
+              if (decoded.success.kind === "blocked") {
+                yield* emit({ ...meta(), type: "blocked", reason: `the implementer reported: ${decoded.success.reason}` })
+                return Result.succeed(undefined)
+              }
+              const implementation = decoded.success.implementation
               const candidate = unitRefs.candidate(session)
               const head = yield* repoWrite(
                 Effect.gen(function* () {
@@ -224,7 +229,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
               if (head.success === from) return Result.fail(`${branch} did not move from ${from}`)
               if (!(yield* isAncestor(repo, start, head.success))) return Result.fail(`${head.success} does not descend from the parent ${start}`)
               yield* repoWrite(updateRef(repo, unitRefs.head(head.success), head.success))
-              const { contract: revised, ...rest } = implementation.success
+              const { contract: revised, ...rest } = implementation
               yield* writeJson(runFile(path, context, unit.id, `${session}.implementation.json`), rest)
               if (revised !== undefined) {
                 yield* writeJson(runFile(path, context, unit.id, `${session}.contract.json`), revised)
@@ -270,7 +275,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           action: "review",
           sha: action.head,
           branch: undefined,
-          agent: "jimmy:critic-deep",
+          agent: "jimmy:reviewer",
           model: action.tier === "fast" ? "sonnet" : undefined,
           readOnly: true,
           prompt: reviewBrief(brief, yield* latestContract, range),
@@ -354,13 +359,16 @@ const decodeVerdict = (output: unknown) => {
   return verdict
 }
 
-const decodeImplementation = (unit: Unit, contract: Contract | undefined, output: unknown): Result.Result<Implementation, string> => {
+type Implemented = { readonly kind: "blocked"; readonly reason: string } | { readonly kind: "done"; readonly implementation: Implementation }
+
+const decodeImplementation = (unit: Unit, contract: Contract | undefined, output: unknown): Result.Result<Implemented, string> => {
   const decoded = decodeOutput(ImplementationOutput, output)
-  if (Result.isFailure(decoded)) return decoded
+  if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
+  if (decoded.success.blocked !== undefined) return Result.succeed({ kind: "blocked", reason: decoded.success.blocked.reason })
   const outOfRange = decoded.success.scenarios.flatMap((scenario) => scenario.evidence.filter((index) => index >= unit.verify.length).map((index) => `${scenario.id}: ${index}`))
   if (outOfRange.length > 0) return Result.fail(`scenario evidence names checks the unit does not have: ${outOfRange.join(", ")}`)
   if (contract === undefined && decoded.success.contract === undefined) return Result.fail("returned no contract, and the unit has none")
-  return decoded
+  return Result.succeed({ kind: "done", implementation: decoded.success })
 }
 
 // Leftover clones from an interrupted tick; 3b runs one tick at a time.

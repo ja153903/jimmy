@@ -43,9 +43,9 @@ The challenger ends with `VERDICT: PASS` or `VERDICT: ISSUES` and cites file and
 
 ## Reviewer tier
 
-Match reviewer cost to the diff. A diff that trips only the general behavior-change trigger gets one reviewer on the host's faster model tier, carrying the correctness lens in its brief (for example `critic-deep` with a faster model override, or `critic-fast` briefed for correctness). Reserve the deep tier for a diff that trips a listed trigger above, an explicit request, or a fast review that surfaces a material concern it cannot settle. Requested reviewer models, a model named in the role's own definition, and [settings](efficiency.md#settings) take precedence in that order.
+Match reviewer cost to the diff. Use the `reviewer` role and name its lens in the brief; correctness is the default. A diff that trips only the general behavior-change trigger gets one reviewer on the host's faster model tier. Reserve the deep tier for a diff that trips a listed trigger above, an explicit request, or a fast review that surfaces a material concern it cannot settle. Requested reviewer models, a model named in the role's own definition, and [settings](efficiency.md#settings) take precedence in that order.
 
-The reviewer starts from the brief, opens only the callers and files needed to test a specific hypothesis, and stops once it reaches a verdict. A routine review should take about ten tool calls; exceeding that needs a named open question.
+The reviewer starts from the brief, opens only the callers and files needed to test a specific hypothesis, and stops once it reaches a verdict. A fixed call count would cut off the review that needs one more caller as readily as it trims a wandering one, so the stopping rule is the verdict, not a number.
 
 ## Reviewer input
 

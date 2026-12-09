@@ -5,7 +5,7 @@ description: Route software work through Jimmy's concise, risk-scaled workflows 
 
 # Jimmy
 
-Read [efficiency](../../docs/efficiency.md) once per workflow context. Use the current session's tools and preserve the user's scope and authorization.
+Read [efficiency](../../docs/efficiency.md) before delegating, choosing a reviewer, or escalating past the default path below. Use the current session's tools and preserve the user's scope and authorization.
 
 Before persisted code edits, resolve the [repository contract](../../docs/repository-fit.md) for the target paths and carry its exact instructions and checks into any writing brief.
 

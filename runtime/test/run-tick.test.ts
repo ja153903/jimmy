@@ -51,6 +51,8 @@ if (mode === "garbage") {
   process.exit(0)
 } else if (prompt.startsWith("You are writing")) {
   output = { interpretation: "Write the file.", keep: ["the file exists"], reject: ["other paths"] }
+} else if (prompt.startsWith("Implement") && mode === "blocked") {
+  output = { scenarios: [], gaps: [], findings: [], blocked: { reason: "the sandbox cannot reach registry.npmjs.org" } }
 } else if (prompt.startsWith("Implement") && mode === "no-commit") {
   output = { contract: { interpretation: "Write the file.", keep: ["the file exists"], reject: ["other paths"] }, scenarios: [], gaps: [], findings: [] }
 } else if (prompt.startsWith("Implement")) {
@@ -198,8 +200,9 @@ describe("jimmy run, one tick at a time", () => {
   it("launches each role sandboxed, without a GitHub token, outside the repository (F10)", { timeout: 120_000 }, () => {
     for (let index = 0; index < 6; index += 1) expect(tick().status).toBe(0)
     const runs = recorded()
-    const implementer = runs.find((run) => flagValue(run.args, "--agent") === "jimmy:jimmy-agent")
-    const reviewer = runs.find((run) => flagValue(run.args, "--agent") === "jimmy:critic-deep")
+    // The implementer runs Claude Code's default agent; the runtime already owns review and verify.
+    const implementer = runs.find((run) => run.args.at(-1)?.startsWith("Implement") === true)
+    const reviewer = runs.find((run) => flagValue(run.args, "--agent") === "jimmy:reviewer")
     if (implementer === undefined || reviewer === undefined) throw new Error(`missing runs: ${JSON.stringify(runs)}`)
     for (const run of [implementer, reviewer]) {
       expect(run.ghToken).toBeNull()
@@ -215,6 +218,8 @@ describe("jimmy run, one tick at a time", () => {
       expect(settings.permissions.blockWritesOutsideWorkingDirectories).toBe(true)
       expect(settings.sandbox.filesystem.denyRead).toContain(join(repo, "plan", "ledger.jsonl"))
     }
+    expect(implementer.args).not.toContain("--agent")
+    expect(implementer.args.at(-1)).toContain("This run ends at $5 of model spend or after 1h")
     expect(implementer.args).not.toContain("Edit")
     expect(reviewer.args).toContain("Edit")
     expect(flagValue(reviewer.args, "--model")).toBe("sonnet")
@@ -247,6 +252,15 @@ describe("jimmy run refuses what it did not do", () => {
     expect(ledgerText()).toContain("without JSON output")
     expect(ledgerTypes().filter((type) => type === "implemented")).toEqual([])
     expect(tick().out).toMatch(/P1\s+blocked\s+the implementer failed 2 times in a row/)
+  })
+
+  it("holds the unit at once when the implementer reports a problem outside the code", { timeout: 120_000 }, () => {
+    expect(tick().status).toBe(0)
+    writeFileSync(join(dir, "mode"), "blocked")
+    expect(tick().status).toBe(0)
+    expect(ledgerTypes().at(-1)).toBe("blocked")
+    expect(ledgerTypes().filter((type) => type === "implemented")).toEqual([])
+    expect(tick().out).toMatch(/P1\s+blocked\s+the implementer reported: the sandbox cannot reach registry.npmjs.org/)
   })
 
   it("blocks a push when the remote branch is not where the runtime left it (R3)", { timeout: 120_000 }, () => {

@@ -20,11 +20,14 @@ export const VerdictOutput = Schema.Struct({
 export type VerdictOutput = typeof VerdictOutput.Type
 
 // scenarios[].evidence indexes the unit's verify list, which the runtime runs.
+// blocked reports a problem outside the code (the sandbox, a missing file or
+// credential) that another fix round cannot solve.
 export const ImplementationOutput = Schema.Struct({
   contract: Schema.optionalKey(Contract),
   scenarios: Schema.Array(ScenarioEvidence),
   gaps: Schema.Array(Schema.String),
-  findings: Schema.Array(Finding)
+  findings: Schema.Array(Finding),
+  blocked: Schema.optionalKey(Schema.Struct({ reason: Text }))
 })
 export type ImplementationOutput = typeof ImplementationOutput.Type
 
@@ -45,7 +48,8 @@ export type Launch = {
   readonly role: AgentRole
   readonly session: string
   readonly cwd: string
-  readonly agent: string
+  // A plugin agent, or undefined for Claude Code's own default agent.
+  readonly agent: string | undefined
   readonly model: string | undefined
   readonly readOnly: boolean
   readonly prompt: string
@@ -100,7 +104,7 @@ export const agentArgs = (environment: AgentEnvironment, launch: Launch): Readon
   "--strict-mcp-config",
   "--plugin-dir", environment.pluginDir,
   "--settings", JSON.stringify(agentSettings(environment)),
-  "--agent", launch.agent,
+  ...(launch.agent === undefined ? [] : ["--agent", launch.agent]),
   ...(launch.model === undefined ? [] : ["--model", launch.model]),
   "--disallowedTools", ...NEVER, ...(launch.readOnly ? EDITS : []),
   "--",

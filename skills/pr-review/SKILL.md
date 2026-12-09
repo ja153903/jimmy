@@ -31,7 +31,7 @@ Record whether [review policy](../../docs/review.md) requires independent review
 
 ### Check composition and engineering taste
 
-Apply repository rules and [Functional Composition](../jimmy/references/principles/functional-composition.md). Record a relevant file or symbol and result for each area, or a concrete reason it does not apply:
+Apply repository rules and [Functional Composition](../jimmy/references/principles/functional-composition.md). Inspect the areas the diff reaches; report a file or symbol and result for each one that applies, and leave out the ones it does not reach:
 
 | Area | What to inspect |
 | --- | --- |
@@ -74,7 +74,7 @@ Keep the lead's reviewed input and findings in task state and the handoff. For a
 Return findings first, ordered by severity, followed by a concise review record:
 
 - Reviewed base, head, local state, and scope.
-- Results for the four composition areas, with file or symbol evidence or an explanation of non-applicability.
+- Results for the composition areas the diff reaches, with file or symbol evidence.
 - Commands and outcomes, evidence reused, and coverage gaps.
 - Unresolved violations, justified exceptions, material risks, and anything preventing approval.
 

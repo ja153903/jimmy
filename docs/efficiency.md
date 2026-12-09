@@ -14,12 +14,12 @@ Future wakeups need an exposed scheduling tool and authorization for recurring w
 
 ## Escalation and budgets
 
-Start with zero delegates, one implementation, and one review pass, unless the [review policy](review.md) requires independent review. These are workflow defaults, not runtime-enforced quotas. User requests, repository-required checks, and required review take precedence; efficiency defaults never waive required review.
+Start with zero delegates, one implementation, and one review pass, unless the [review policy](review.md) requires independent review. A delegate starts cold and rereads what the lead already knows, and in practice delegates often repeat the lead's lookups, so delegation pays only when it buys independence, parallel elapsed time, or a context the lead should not carry. These are workflow defaults, not runtime-enforced quotas. User requests, repository-required checks, and required review take precedence; efficiency defaults never waive required review.
 
 Escalate against a named question or risk:
 
 - Unclear ownership or an expensive-to-reverse interface: compare at most two short design sketches in the lead, choose, then implement once. Use [design choices](../skills/jimmy/SKILL.md#design-choices).
-- Independent work with disjoint outputs that repays startup and integration: use at most two workers total across the task. Use [swarm](#swarm). Parallelism targets elapsed time and may increase total tokens.
+- Independent work with disjoint outputs that repays startup and integration: use [swarm](#swarm), with two workers across the task as the backstop. Parallelism targets elapsed time and may increase total tokens.
 - A [review policy](review.md) trigger, or a concrete correctness or security risk needing another perspective: use one independent reviewer and one review round unless a count is configured or requested. Use [interrogate](../skills/interrogate/SKILL.md).
 - Competing implementations would resolve consequential uncertainty that sketches or a small experiment cannot: use [arena](#arena), with two candidates and lead selection. An arena uses the worker budget, not a separate allowance.
 
@@ -70,7 +70,7 @@ Port another candidate's change only when it demonstrably improves the selected 
 
 ## Swarm
 
-Name the done predicate and independent slices. Apply the task-wide [efficiency budget](#escalation-and-budgets). Default to at most two workers total across the task; a requested count takes precedence. Do not split tightly coupled code merely to use workers. Partition by exclusive files or isolated output artifacts.
+Name the done predicate and independent slices. Apply the task-wide [efficiency budget](#escalation-and-budgets): two workers across the task is the backstop, and a requested count takes precedence. Do not split tightly coupled code merely to use workers. Partition by exclusive files or isolated output artifacts.
 
 Use the [delegate contract](delegation.md) and current host agent tool. Spawn independent slices concurrently when supported. Each worker verifies its own output and returns concise evidence; no nested delegation by default.
 
