@@ -485,8 +485,8 @@ const actionsOf = (reconciliation: Reconciliation): ReadonlyArray<Action> =>
   reconciliation.kind === "units" ? reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : [])) : []
 
 // What the loop does after a tick. failed: the stop is an error, not an end.
-// waitMs: how long to sleep first, until the earliest gate run is due when
-// nothing but CI waits is left.
+// waitMs: how long to sleep first, until the earliest polling unit is due,
+// when nothing else can act.
 export type LoopStep =
   | { readonly kind: "continue"; readonly waitMs: number }
   | { readonly kind: "stop"; readonly reason: string; readonly failed: boolean }
@@ -501,7 +501,7 @@ export const loopStep = (tick: TickResult, recorded: ReadonlyArray<LedgerEvent>,
   if (tick.reconciliation.kind === "hold") return stop("the run is held")
   if (tick.reconciliation.done) return stop("every unit is verified or blocked")
   if (actionsOf(tick.reconciliation).length === 0) {
-    const dues = tick.reconciliation.units.flatMap(({ status }) => (status.kind === "waiting-ci" ? [status.until.getTime()] : []))
+    const dues = tick.reconciliation.units.flatMap(({ status }) => (status.kind === "polling" ? [status.until.getTime()] : []))
     return dues.length === 0 ? stop("no unit can act; the rest are waiting") : { kind: "continue", waitMs: Math.max(0, Math.min(...dues) - now.getTime()) }
   }
   if (recorded.length === 0) return stop("the last tick recorded nothing, so another would not progress", true)

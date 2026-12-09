@@ -409,7 +409,7 @@ describe("loopStep", () => {
     failures: []
   })
   const gate = { kind: "act" as const, action: { kind: "gate" as const, unit: unitId("P1"), number: 1, head: H1 } }
-  const ciWait = (seconds: number): UnitStatus => ({ kind: "waiting-ci", until: new Date(NOW.getTime() + seconds * 1000) })
+  const ciWait = (seconds: number): UnitStatus => ({ kind: "polling", reason: "for CI", until: new Date(NOW.getTime() + seconds * 1000) })
   const gatedHold = gated("P1", "1", "pending")
 
   it("stops on failures, holds, done, nothing to act, and a tick that recorded nothing", () => {
@@ -436,10 +436,40 @@ describe("CI waits spend time, not ticks (review)", () => {
 
   it("holds a unit's next gate until the interval since its last hold has passed, whatever else acts", () => {
     const held = p1HeldAt("2026-12-07T18:00:00Z")
-    expect(p1At("2026-12-07T18:00:30Z", held)).toEqual({ kind: "waiting-ci", until: new Date("2026-12-07T18:01:00Z") })
+    expect(p1At("2026-12-07T18:00:30Z", held)).toEqual({ kind: "polling", reason: "for CI; the next gate run is due", until: new Date("2026-12-07T18:01:00Z") })
     expect(p1At("2026-12-07T18:01:00Z", held)).toMatchObject({ kind: "act", action: { kind: "gate" } })
     // Ticks that other units drive spend none of P1's gate runs.
     const busy = [...held, started("P3"), ev("dispatched", "P3", { role: "implementer", action: "implement", session: "p3" })]
-    expect(p1At("2026-12-07T18:00:59Z", busy)).toMatchObject({ kind: "waiting-ci" })
+    expect(p1At("2026-12-07T18:00:59Z", busy)).toMatchObject({ kind: "polling" })
+  })
+})
+
+describe("the forge catching up with a push (smoke run)", () => {
+  // P1 reviewed with issues at H1, fixed at H2, and H2 pushed at 18:00.
+  const fixedAndPushed = [
+    ...p1Verified.slice(0, 7),
+    reviewEvent("P1", "1", "issues"),
+    ev("dispatched", "P1", { role: "implementer", action: "fix", session: "f1" }),
+    ev("implemented", "P1", { session: "f1", head: H2 }),
+    ev("checked", "P1", { head: H2, outcome: "passed", failures: [] }),
+    ev("pushed", "P1", { head: H2, at: "2026-12-07T18:00:00Z" })
+  ]
+  const p1With = (now: string, forgeHead: string) => {
+    const result = reconcile({ budget: BUDGET, clock: { now: new Date(now), gateIntervalMs: 0 }, planDigest: PLAN_DIGEST, plan, events: fixedAndPushed, pullRequests: new Map([[unitId("P1"), [open(10, forgeHead)]]]) })
+    return result.kind === "units" ? result.units.find((entry) => entry.unit === "P1")?.status : result
+  }
+
+  it("waits while the forge still shows the runtime's earlier head soon after a push", () => {
+    expect(p1With("2026-12-07T18:00:02Z", "1")).toEqual({
+      kind: "polling",
+      reason: `for the forge to show PR #10 at ${H2}; it still shows ${H1}`,
+      until: new Date("2026-12-07T18:00:12Z")
+    })
+    expect(p1With("2026-12-07T18:00:02Z", "2")).toMatchObject({ kind: "act", action: { kind: "review", head: H2 } })
+  })
+
+  it("blocks when the lag outlasts its limit, or for a head the runtime never pushed", () => {
+    expect(p1With("2026-12-07T18:05:00Z", "1")).toEqual({ kind: "blocked", reason: `PR #10 still shows the runtime's earlier head ${H1}, 5 minutes after it pushed ${H2}` })
+    expect(p1With("2026-12-07T18:00:02Z", "3")).toEqual({ kind: "blocked", reason: `PR #10 head ${H3} was not pushed by the runtime` })
   })
 })

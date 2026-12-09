@@ -51,8 +51,8 @@ const describeStatus = (status: UnitStatus): [string, string] => {
       return ["next", describeAction(status.action)]
     case "waiting":
       return ["waiting", status.reason]
-    case "waiting-ci":
-      return ["waiting", `for CI; the next gate run is due at ${status.until.toISOString()}`]
+    case "polling":
+      return ["waiting", `${status.reason} at ${status.until.toISOString()}`]
     case "running":
       return ["running", `${status.role} session ${status.session}`]
     case "blocked":

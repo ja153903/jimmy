@@ -19,7 +19,11 @@ export const LIMITS = {
   gateWaits: 30,
   // The least list-price spend worth launching an agent with; below it, the
   // run budget counts as spent.
-  minLaunchUsd: 0.1
+  minLaunchUsd: 0.1,
+  // How long the forge may keep showing an older head the runtime pushed
+  // after a newer push, and how often to look again meanwhile.
+  forgeLagMs: 5 * 60_000,
+  forgeRecheckMs: 10_000
 } as const
 
 export type ForgePullRequest = {
@@ -79,8 +83,9 @@ export type FixCause = "review" | "ci" | "contract" | "checks"
 export type UnitStatus =
   | { readonly kind: "act"; readonly action: Action }
   | { readonly kind: "waiting"; readonly reason: string }
-  // The last gate held on CI; the next gate run is due at until.
-  | { readonly kind: "waiting-ci"; readonly until: Date }
+  // Nothing to do until a time: the next gate run while CI catches up, or
+  // another look while the forge catches up with a push.
+  | { readonly kind: "polling"; readonly reason: string; readonly until: Date }
   | { readonly kind: "running"; readonly role: AgentRole; readonly session: string }
   | { readonly kind: "blocked"; readonly reason: string }
   | { readonly kind: "verified"; readonly head: Sha }
@@ -191,6 +196,8 @@ const fixOrBlock = (unit: Unit, events: ReadonlyArray<Indexed>, cause: FixCause,
 // The forge view of the unit's recorded PR. Anything the runtime did not do
 // itself stops the unit for a human.
 const checkPullRequest = (
+  clock: Clock,
+  events: ReadonlyArray<Indexed>,
   parent: string,
   recorded: number,
   pushedHead: Sha | undefined,
@@ -205,8 +212,25 @@ const checkPullRequest = (
       `PR #${recorded} targets ${forge.baseRefName}, not ${parent}; if its parent merged early, merge a stack only after every unit is verified`
     )
   }
-  if (forge.head !== pushedHead) return blocked(`PR #${recorded} head ${forge.head} was not pushed by the runtime`)
-  return undefined
+  if (forge.head === pushedHead) return undefined
+  // Right after a push the forge can still report the head before it. That
+  // is lag, not someone else's push, while it is a head the runtime pushed
+  // earlier and the latest push is recent.
+  const latestPush = last(events, "pushed")
+  const earlier = all(events, "pushed").some((entry) => entry.event.head === forge.head)
+  const sincePush = latestPush === undefined ? Infinity : clock.now.getTime() - Date.parse(latestPush.event.at)
+  if (earlier && sincePush < LIMITS.forgeLagMs) {
+    return {
+      kind: "polling",
+      reason: `for the forge to show PR #${recorded} at ${pushedHead}; it still shows ${forge.head}`,
+      until: new Date(clock.now.getTime() + LIMITS.forgeRecheckMs)
+    }
+  }
+  return blocked(
+    earlier
+      ? `PR #${recorded} still shows the runtime's earlier head ${forge.head}, ${Math.round(sincePush / 60_000)} minutes after it pushed ${pushedHead}`
+      : `PR #${recorded} head ${forge.head} was not pushed by the runtime`
+  )
 }
 
 const deepContract = (unit: Unit, events: ReadonlyArray<Indexed>): UnitStatus | undefined => {
@@ -260,7 +284,9 @@ const reviewAndGate = (clock: Clock, unit: Unit, events: ReadonlyArray<Indexed>,
     case "pending": {
       if (gates.length >= LIMITS.gateWaits) return blocked(`CI did not pass after ${gates.length} gate runs at ${head}`)
       const due = Date.parse(gate.event.at) + clock.gateIntervalMs
-      return due > clock.now.getTime() ? { kind: "waiting-ci", until: new Date(due) } : act({ kind: "gate", unit: unit.id, number, head })
+      return due > clock.now.getTime()
+        ? { kind: "polling", reason: "for CI; the next gate run is due", until: new Date(due) }
+        : act({ kind: "gate", unit: unit.id, number, head })
     }
     default: {
       const exhaustive: never = gate.event.ci
@@ -282,7 +308,7 @@ const startedStatus = (input: ReconcileInput, unit: Unit, events: ReadonlyArray<
   const pullRequests = input.pullRequests.get(unit.id) ?? []
   const recorded = last(events, "pr")?.event.number
   if (recorded !== undefined) {
-    const forgeProblem = checkPullRequest(parent, recorded, pushedHead, pullRequests)
+    const forgeProblem = checkPullRequest(input.clock, events, parent, recorded, pushedHead, pullRequests)
     if (forgeProblem !== undefined) return forgeProblem
   }
 
