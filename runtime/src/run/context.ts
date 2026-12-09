@@ -22,6 +22,7 @@ export const runContext = (input: {
   readonly ledgerPath: string
   readonly allowDomains: ReadonlyArray<string>
   readonly budgetUsd: number
+  readonly runBudgetUsd: number
   readonly checkTimeoutSeconds: number
   readonly ciOptional: boolean
 }) =>
@@ -41,6 +42,7 @@ export const runContext = (input: {
       stateRoot,
       ledgerPath: path.resolve(input.ledgerPath),
       ciOptional: input.ciOptional,
+      runBudgetUsd: input.runBudgetUsd,
       environment: {
         claude: "claude",
         pluginDir: path.resolve(PLUGIN_DIR),

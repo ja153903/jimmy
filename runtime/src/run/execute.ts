@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { Data, Effect, FileSystem, Path, Result, Schema, Semaphore } from "effect"
+import { Data, Duration, Effect, FileSystem, Path, Result, Schema, Semaphore } from "effect"
 import { ensurePullRequestCommits, mergeBase, patchId, viewPullRequest } from "../gate/observe.ts"
 import { ciState, ciSummary } from "../gate/rules.ts"
 import { runGate } from "../gate/run.ts"
@@ -14,14 +14,15 @@ import {
   launchAgent,
   VerdictOutput,
   type AgentEnvironment,
+  type OutputSchema,
   type ImplementationOutput as Implementation
 } from "./agent.ts"
 import { blockDigest, buildAttestation, pullRequestBody } from "./attest.ts"
 import { challengeBrief, contractBrief, implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
-import { deleteRef, fetch, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
+import { deleteRef, fetch, git, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
 import { observeForge } from "./observe.ts"
 import { appendEvent, readLedger, type AgentRole, type DispatchedAction, type LedgerEvent } from "./ledger.ts"
-import { reconcile, type Action, type Reconciliation } from "./reconcile.ts"
+import { agentAction, launchCap, orphanedRuns, reconcile, runSpend, type Action, type Reconciliation } from "./reconcile.ts"
 import { runVerify } from "./verify.ts"
 
 // Executes one reconciler action and appends its outcome to the ledger. An
@@ -41,8 +42,14 @@ export type RunContext = {
   readonly ledgerPath: string
   // The operator lets absent or unfinished CI pass the gate; failed CI holds.
   readonly ciOptional: boolean
+  // The whole run's list-price spend limit, across every agent run.
+  readonly runBudgetUsd: number
   readonly environment: AgentEnvironment
 }
+
+// This tick's share of the run budget: each agent launch's cap, and what the
+// whole run has left.
+export type TickBudget = { readonly launchUsd: number; readonly remainingUsd: number }
 
 export class RunStateMissing extends Data.TaggedError("RunStateMissing")<{ readonly reason: string }> {}
 
@@ -82,7 +89,7 @@ const readJson = <S extends Schema.Top & { readonly DecodingServices: never }>(s
     return decoded.success
   })
 
-export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerEvent>, locks: Locks, action: Action) =>
+export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerEvent>, locks: Locks, budget: TickBudget, action: Action) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -91,7 +98,19 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
     if (unit === undefined) return yield* new RunStateMissing({ reason: `unit ${action.unit} is not in the plan` })
     const unitRefs = refs(plan, unit.id)
     const branch = unitBranch(plan, unit.id)
-    const brief: BriefInput = { unit, spec: context.spec, branch, limits: environment }
+    const brief: BriefInput = {
+      unit,
+      spec: context.spec,
+      branch,
+      limits: {
+        budgetUsd: budget.launchUsd,
+        agentTimeout: environment.agentTimeout,
+        // Counted from before the clone is seeded, so it errs early.
+        deadline: new Date(Date.now() + Duration.toMillis(environment.agentTimeout)),
+        runRemainingUsd: budget.remainingUsd,
+        runBudgetUsd: context.runBudgetUsd
+      }
+    }
     const repoWrite = locks.repo.withPermits(1)
 
     const meta = () => ({ unit: unit.id, revision: plan.revision, at: new Date().toISOString() })
@@ -121,7 +140,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
       readonly model: string | undefined
       readonly readOnly: boolean
       readonly prompt: string
-      readonly schema: Schema.Top
+      readonly schema: OutputSchema
       readonly after: (session: string, dir: string, output: unknown) => Effect.Effect<Result.Result<A, string>, E, R>
     }) =>
       Effect.gen(function* () {
@@ -131,7 +150,10 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         const outcome = yield* Effect.gen(function* () {
           const seeded = yield* seedClone(repo, dir, spec.sha, spec.branch).pipe(Effect.result)
           if (Result.isFailure(seeded)) return Result.fail(`could not prepare the clone: ${seeded.failure.message}`)
-          const output = yield* launchAgent(environment, { ...spec, session, cwd: dir })
+          const run = yield* launchAgent(environment, { ...spec, session, cwd: dir, budgetUsd: budget.launchUsd })
+          if (run.usage !== undefined) yield* emit({ ...meta(), type: "usage", role: spec.role, action: spec.action, session, ...run.usage })
+          if (run.problems.length > 0) yield* emit({ ...meta(), type: "problems", role: spec.role, session, problems: run.problems })
+          const output = run.output
           if (Result.isFailure(output)) return output
           // A runtime error while taking the result still ends this session,
           // so the unit is never left running; the error then fails the tick.
@@ -213,7 +235,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           agent: undefined,
           model: undefined,
           readOnly: false,
-          prompt: implementBrief(brief, contract, action.kind === "fix" ? { cause: action.cause, findings: action.findings } : undefined),
+          prompt: implementBrief(brief, contract, action.kind === "fix" ? { cause: action.cause, findings: action.findings, round: action.round } : undefined),
           schema: ImplementationOutput,
           after: (session, dir, output) =>
             Effect.gen(function* () {
@@ -260,7 +282,12 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         )
         if (pushed.exitCode === 0) return yield* emit({ ...meta(), type: "pushed", head: action.head })
         const stderr = pushed.stderr.trim()
-        if (/stale info|\[rejected\]/.test(stderr)) return yield* emit({ ...meta(), type: "blocked", reason: `${action.branch} moved outside the runtime: ${stderr}` })
+        if (/stale info|\[rejected\]/.test(stderr)) {
+          // A push that landed before the runtime died unrecorded fails its
+          // lease on the retry; the branch is already where it should be.
+          if ((yield* remoteHead(repo, action.branch)) === action.head) return yield* emit({ ...meta(), type: "pushed", head: action.head })
+          return yield* emit({ ...meta(), type: "blocked", reason: `${action.branch} moved outside the runtime: ${stderr}` })
+        }
         return yield* new RunStateMissing({ reason: `git push ${action.branch}: exit ${pushed.exitCode}: ${stderr}` })
       }
       case "open-pr": {
@@ -351,6 +378,10 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
     }
   })
 
+// The sha origin's branch points at, or undefined when it has none.
+const remoteHead = (repo: string, branch: string) =>
+  git(repo, ["ls-remote", "origin", `refs/heads/${branch}`]).pipe(Effect.map((text) => text.split("\t")[0]?.trim() || undefined))
+
 // The merge-base of the PR's base and head, as the gate computes it.
 const pullRequestBase = (context: RunContext, locks: Locks, number: number, head: Sha) =>
   Effect.gen(function* () {
@@ -379,7 +410,8 @@ const decodeImplementation = (unit: Unit, contract: Contract | undefined, output
   return Result.succeed({ kind: "done", implementation: decoded.success })
 }
 
-// Leftover clones from an interrupted tick; 3b runs one tick at a time.
+// Leftover clones from an interrupted tick. Safe because the run lock keeps
+// any other tick of this plan from running.
 export const clearWorkDirectories = (stateRoot: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -394,22 +426,52 @@ const describeError = (error: { readonly _tag: string; readonly message: string 
 
 export type TickResult = { readonly reconciliation: Reconciliation; readonly failures: ReadonlyArray<string> }
 
+// Ends every agent run an earlier runtime process left without an outcome,
+// so its unit is not reported running forever. Call only under the run lock.
+const closeOrphanedRuns = (context: RunContext) =>
+  Effect.gen(function* () {
+    const orphans = orphanedRuns(yield* readLedger(context.ledgerPath))
+    for (const orphan of orphans) {
+      yield* appendEvent(context.ledgerPath, {
+        type: "abandoned",
+        unit: orphan.unit,
+        revision: orphan.revision,
+        at: new Date().toISOString(),
+        role: orphan.role,
+        session: orphan.session
+      })
+    }
+  })
+
+// Splits what the run budget has left among this tick's agent launches, so
+// launches running side by side cannot overspend it together.
+const tickBudget = (context: RunContext, events: ReadonlyArray<LedgerEvent>, actions: ReadonlyArray<Action>): TickBudget => {
+  const budget = { runUsd: context.runBudgetUsd, perRunUsd: context.environment.budgetUsd }
+  const spent = runSpend(events, budget.perRunUsd)
+  const launches = actions.filter((action) => agentAction(action) !== undefined).length
+  return { launchUsd: launchCap(budget, spent, launches), remainingUsd: Math.max(0, budget.runUsd - spent) }
+}
+
 // One tick: observe, reconcile, and run every action (four at a time). Every
 // action settles and records its outcome before the tick returns; failures
-// of the runtime's own infrastructure are collected, not thrown.
+// of the runtime's own infrastructure are collected, not thrown. Call only
+// under the run lock.
 export const runTick = (context: RunContext, planDigest: string) =>
   Effect.gen(function* () {
     yield* clearWorkDirectories(context.stateRoot)
+    yield* closeOrphanedRuns(context)
     const events = yield* readLedger(context.ledgerPath)
     const pullRequests = yield* observeForge(context.plan, events)
-    const reconciliation = reconcile({ plan: context.plan, planDigest, events, pullRequests })
+    const budget = { runUsd: context.runBudgetUsd, perRunUsd: context.environment.budgetUsd }
+    const reconciliation = reconcile({ plan: context.plan, budget, planDigest, events, pullRequests })
     if (reconciliation.kind === "hold") return { reconciliation, failures: [] } satisfies TickResult
     const actions = reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : []))
     const locks = yield* newLocks
+    const share = tickBudget(context, events, actions)
     const results = yield* Effect.forEach(
       actions,
       (action) =>
-        executeAction(context, events, locks, action).pipe(
+        executeAction(context, events, locks, share, action).pipe(
           Effect.mapError((error) => `${action.unit} ${action.kind}: ${describeError(error)}`),
           Effect.result
         ),

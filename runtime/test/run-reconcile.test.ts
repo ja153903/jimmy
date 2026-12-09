@@ -4,7 +4,7 @@ import { Sha } from "../src/gate/schema.ts"
 import { parsePlanText } from "../src/plan/load.ts"
 import type { Plan, UnitId } from "../src/plan/schema.ts"
 import { parseLedger, unitFingerprint, type LedgerEvent } from "../src/run/ledger.ts"
-import { LIMITS, reconcile, type ForgePullRequest, type UnitStatus } from "../src/run/reconcile.ts"
+import { launchCap, LIMITS, orphanedRuns, reconcile, runSpend, type ForgePullRequest, type RunBudget, type UnitStatus } from "../src/run/reconcile.ts"
 
 const sha = (c: string) => Schema.decodeUnknownSync(Sha)(c.repeat(40))
 const H1 = sha("1")
@@ -73,6 +73,8 @@ const ev = (type: string, unitId: string, fields: Record<string, unknown> = {}):
 }
 
 const PLAN_DIGEST = "plan-digest"
+// Large enough that no test below spends it unless it sets its own.
+const BUDGET: RunBudget = { runUsd: 1000, perRunUsd: 5 }
 
 const started = (id: string, parent = "main") =>
   ev("started", id, { branch: `jimmy/demo/${id}`, parent, fingerprint: unitFingerprint(unit(id)), planDigest: PLAN_DIGEST })
@@ -91,7 +93,7 @@ const statusOf = (
   prs: ReadonlyArray<readonly [string, ReadonlyArray<ForgePullRequest>]> = [],
   target: Plan = plan
 ): UnitStatus => {
-  const result = reconcile({ planDigest: PLAN_DIGEST, plan: target, events, pullRequests: new Map(prs.map(([key, list]) => [key as UnitId, list])) })
+  const result = reconcile({ budget: BUDGET, planDigest: PLAN_DIGEST, plan: target, events, pullRequests: new Map(prs.map(([key, list]) => [key as UnitId, list])) })
   if (result.kind === "hold") throw new Error(result.reasons.join("\n"))
   const found = result.units.find((entry) => entry.unit === id)
   if (found === undefined) throw new Error(id)
@@ -236,7 +238,7 @@ describe("reconcile", () => {
     const fingerprint = unitFingerprint(unit("P1"))
     for (const fields of [{ branch: "main", parent: "main" }, { branch: "jimmy/demo/P1", parent: "evil" }]) {
       const moved = ev("started", "P1", { ...fields, fingerprint, planDigest: PLAN_DIGEST })
-      expect(reconcile({ planDigest: PLAN_DIGEST, plan, events: [moved], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
+      expect(reconcile({ budget: BUDGET, planDigest: PLAN_DIGEST, plan, events: [moved], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
     }
   })
 
@@ -315,16 +317,16 @@ describe("reconcile", () => {
     const blockedP1 = [started("P1"), ev("blocked", "P1", { reason: "operator stop" })]
     expect(statusOf(blockedP1, "P2")).toEqual({ kind: "blocked", reason: "depends on P1, which is blocked" })
     const p3Blocked = [...blockedP1, started("P3"), ev("blocked", "P3", { reason: "operator stop" })]
-    const result = reconcile({ planDigest: PLAN_DIGEST, plan, events: p3Blocked, pullRequests: new Map() })
+    const result = reconcile({ budget: BUDGET, planDigest: PLAN_DIGEST, plan, events: p3Blocked, pullRequests: new Map() })
     expect(result).toMatchObject({ kind: "units", done: true })
   })
 
   it("holds the whole run for another revision, an unknown unit, or a changed unit (R5, F8)", () => {
     const other = { ...started("P1"), revision: 2 }
-    expect(reconcile({ planDigest: PLAN_DIGEST, plan, events: [other], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
-    expect(reconcile({ planDigest: PLAN_DIGEST, plan, events: [ev("blocked", "P9", { reason: "x" })], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
+    expect(reconcile({ budget: BUDGET, planDigest: PLAN_DIGEST, plan, events: [other], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
+    expect(reconcile({ budget: BUDGET, planDigest: PLAN_DIGEST, plan, events: [ev("blocked", "P9", { reason: "x" })], pullRequests: new Map() })).toMatchObject({ kind: "hold" })
     const riskier = parse(PLAN("[permissions]"))
-    expect(reconcile({ planDigest: PLAN_DIGEST, plan: riskier, events: [started("P1"), ev("implemented", "P1", { session: "s", head: H1 })], pullRequests: new Map() })).toEqual({
+    expect(reconcile({ budget: BUDGET, planDigest: PLAN_DIGEST, plan: riskier, events: [started("P1"), ev("implemented", "P1", { session: "s", head: H1 })], pullRequests: new Map() })).toEqual({
       kind: "hold",
       reasons: ["unit P1 changed since it started; replanning is not supported yet"]
     })
@@ -340,5 +342,57 @@ describe("parseLedger", () => {
     expect(Result.isFailure(parseLedger(JSON.stringify({ type: "blocked", unit: "P1", revision: 1, at: "2026-12-07T18:00:00Z", reason: "x", extra: 1 })))).toBe(true)
     expect(Result.isFailure(parseLedger(JSON.stringify({ type: "pr", unit: "P1", revision: 1, at: "2026-12-07T18:00:00Z", number: -3 })))).toBe(true)
     expect(Result.isFailure(parseLedger(JSON.stringify({ type: "blocked", unit: "P1", revision: 1, at: "yesterday", reason: "x" })))).toBe(true)
+  })
+
+  it("counts each run at its recorded list price, and a run with no usage at the per-run cap", () => {
+    const usage = (session: string, costUsd: number) =>
+      ev("usage", "P1", { role: "implementer", action: "implement", session, turns: 3, durationMs: 1000, models: [{ model: "m", input: 1, output: 2, cacheRead: 3, cacheWrite: 4, thinking: 0, costUsd }] })
+    const dispatched = (session: string) => ev("dispatched", "P1", { role: "implementer", action: "implement", session })
+    expect(runSpend([started("P1"), dispatched("a"), usage("a", 0.25), dispatched("b")], 5)).toBe(5.25)
+    // A usage event with no dispatch (none should exist) adds nothing.
+    expect(runSpend([usage("x", 9)], 5)).toBe(0)
+  })
+
+  it("holds agent launches once the run budget is spent, but not the runtime's own steps", () => {
+    const failedOnce = [started("P1"), ev("dispatched", "P1", { role: "implementer", action: "implement", session: "a" }), ev("agent-failed", "P1", { role: "implementer", session: "a", reason: "x" })]
+    const p1Under = (runUsd: number, events: ReadonlyArray<LedgerEvent>) => {
+      const result = reconcile({ budget: { runUsd, perRunUsd: 5 }, planDigest: PLAN_DIGEST, plan, events, pullRequests: new Map() })
+      return result.kind === "units" ? result.units.find((entry) => entry.unit === "P1")?.status : result
+    }
+    expect(p1Under(5, failedOnce)).toEqual({ kind: "waiting", reason: "the run budget is spent: $5.00 of $5 at list price, too little left to launch 1 agent" })
+    // $0.09 left is less than any launch is worth.
+    expect(p1Under(5.09, failedOnce)).toMatchObject({ kind: "waiting" })
+    expect(p1Under(5.1, failedOnce)).toMatchObject({ kind: "act", action: { kind: "implement" } })
+    expect(p1Under(1, p1Verified.slice(0, 4))).toMatchObject({ kind: "act", action: { kind: "push" } })
+  })
+
+  it("splits what is left among launches, rounded down so the shares never exceed it", () => {
+    expect(launchCap({ runUsd: 5, perRunUsd: 5 }, 0, 3)).toBe(1.66)
+    expect(launchCap({ runUsd: 50, perRunUsd: 5 }, 0, 2)).toBe(5)
+    expect(launchCap({ runUsd: 5, perRunUsd: 5 }, 4.996, 1)).toBe(0)
+    expect(launchCap({ runUsd: 5, perRunUsd: 5 }, 9, 1)).toBe(0)
+  })
+
+  it("never blocks a unit for runs that died with the runtime (review)", () => {
+    const abandoned = (session: string) => [
+      ev("dispatched", "P1", { role: "implementer", action: "implement", session }),
+      ev("abandoned", "P1", { role: "implementer", session })
+    ]
+    expect(statusOf([started("P1"), ...abandoned("a"), ...abandoned("b"), ...abandoned("c")], "P1")).toMatchObject({ kind: "act", action: { kind: "implement" } })
+  })
+
+  it("numbers fix rounds", () => {
+    const reviewed = [...p1Verified.slice(0, 7), reviewEvent("P1", "1", "issues")]
+    expect(statusOf(reviewed, "P1", [p1Prs])).toMatchObject({ kind: "act", action: { kind: "fix", round: 1 } })
+    const fixed = [...reviewed, ev("dispatched", "P1", { role: "implementer", action: "fix", session: "f1" }), ev("implemented", "P1", { session: "f1", head: H2 })]
+    expect(statusOf(fixed, "P1", [p1Prs])).toMatchObject({ kind: "act", action: { kind: "verify" } })
+  })
+
+  it("finds runs dispatched without an outcome, and only those (crash recovery)", () => {
+    const open = ev("dispatched", "P1", { role: "reviewer", action: "review", session: "rev-2" })
+    expect(orphanedRuns(p1Verified)).toEqual([])
+    expect(orphanedRuns([...p1Verified, open])).toEqual([{ unit: "P1", revision: 1, role: "reviewer", session: "rev-2" }])
+    expect(orphanedRuns([...p1Verified, open, ev("agent-failed", "P1", { role: "reviewer", session: "rev-2", reason: "x" })])).toEqual([])
+    expect(orphanedRuns([...p1Verified, open, ev("abandoned", "P1", { role: "reviewer", session: "rev-2" })])).toEqual([])
   })
 })

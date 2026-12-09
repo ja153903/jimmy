@@ -1,23 +1,38 @@
 import { Duration } from "effect"
 import type { Contract } from "../gate/schema.ts"
 import type { Unit } from "../plan/schema.ts"
-import type { AgentEnvironment } from "./agent.ts"
-import type { FixCause } from "./reconcile.ts"
+import { LIMITS, type FixCause } from "./reconcile.ts"
 
 // The prompts the runtime gives each agent. Agents cannot read the plan's
 // ledger or the runtime's records, so everything they need is inline here.
+
+// budgetUsd: this run's spend cap. deadline: when its time limit stops it.
+// The run budget covers every agent of the plan's run together.
+export type BriefLimits = {
+  readonly budgetUsd: number
+  readonly agentTimeout: Duration.Duration
+  readonly deadline: Date
+  readonly runRemainingUsd: number
+  readonly runBudgetUsd: number
+}
 
 export type BriefInput = {
   readonly unit: Unit
   readonly spec: string
   readonly branch: string
-  readonly limits: Pick<AgentEnvironment, "budgetUsd" | "agentTimeout">
+  readonly limits: BriefLimits
 }
 
-// Agents plan around limits they can see; a hidden cap only cuts work off.
-const limitsSection = (limits: BriefInput["limits"]) => `## Limits
+const usd = (amount: number) => (Number.isInteger(amount) ? String(amount) : amount.toFixed(2))
 
-This run ends at $${limits.budgetUsd} of model spend or after ${Duration.format(limits.agentTimeout)}, whichever comes first. A run that reaches either limit is recorded as failed and its clone is discarded. Use what the unit needs; finishing early earns nothing.`
+// Agents plan around limits they can see; a hidden cap only cuts work off.
+const limitsSection = (limits: BriefLimits) => `## Limits
+
+This run ends at $${usd(limits.budgetUsd)} of model spend or after ${Duration.format(limits.agentTimeout)} (at ${limits.deadline.toISOString()}; \`date -u\` shows the time), whichever comes first. A run that reaches either limit is recorded as failed and its clone is discarded. The plan's whole run has $${usd(limits.runRemainingUsd)} left of its $${usd(limits.runBudgetUsd)} budget, at list price. Use what the unit needs; finishing early earns nothing.
+
+## Problems
+
+If the task or this environment looks broken but you can still do the work, such as a missing file, a denied command, or a tool failing for reasons unrelated to the unit, name what broke in problems and keep going. Never include a secret's value or a file's contents. Nobody reads problems during the run; they go to the operator afterwards.`
 
 const unitSection = ({ unit, spec, limits }: BriefInput) => `## Unit ${unit.id}: ${unit.title}
 
@@ -53,14 +68,16 @@ const FIX_REASON: Record<FixCause, string> = {
   checks: "The unit's verify commands failed when the runtime ran them"
 }
 
-export const implementBrief = (input: BriefInput, contract: Contract | undefined, fix: { readonly cause: FixCause; readonly findings: ReadonlyArray<string> } | undefined) => `Implement this unit on the current branch (${input.branch}) and commit your work with git. Never push.
+export type FixBrief = { readonly cause: FixCause; readonly findings: ReadonlyArray<string>; readonly round: number }
+
+export const implementBrief = (input: BriefInput, contract: Contract | undefined, fix: FixBrief | undefined) => `Implement this unit on the current branch (${input.branch}) and commit your work with git. Never push.
 Before editing, read the repository's instruction files that apply to the paths you change (CLAUDE.md, AGENTS.md, and nested or scoped ones) and follow them: they do not load on their own in this run.
 Change only paths matching the unit's writes globs. The runtime runs each verify command itself at your final commit, in a sandbox without network, so make them pass there.
 After you return, the runtime opens the PR and an independent reviewer checks the diff against the contract and the spec, so you need not run your own review or contract challenge. The jimmy plugin's skills are loaded if one helps.
 If something outside the code stops you, such as a dependency the sandbox cannot fetch, a missing file or credential, or a tool failing for reasons unrelated to your change, return blocked with the reason instead of working around it: the runtime then holds the unit for a human rather than retrying it.
 ${contract === undefined ? "There is no contract yet: return one in contract (interpretation, keep, reject)." : "Return contract only if you had to revise it."}
 Return scenarios: one entry per id in covers, status "covered" with evidence = indexes into the unit's verify list that exercise it, or "gap"; gaps: anything left undone; findings: ${fix === undefined ? "an empty list." : 'one entry per finding below, with disposition "fixed", "disproved", or "deferred" (with follow_up).'}
-${fix === undefined ? "" : `\n${FIX_REASON[fix.cause]}:\n\n${list(fix.findings)}\n`}${contractSection(contract)}
+${fix === undefined ? "" : `\n${FIX_REASON[fix.cause]}:\n\n${list(fix.findings)}\n\nThis is fix round ${fix.round} of ${LIMITS.fixes}. If the problem remains after the last round, the unit is held for a human.\n`}${contractSection(contract)}
 
 ${unitSection(input)}`
 

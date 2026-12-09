@@ -1,4 +1,5 @@
-import type { Action, FixCause, Reconciliation, UnitStatus } from "./reconcile.ts"
+import type { LedgerEvent } from "./ledger.ts"
+import { runSpend, type Action, type FixCause, type Reconciliation, type RunBudget, type UnitStatus } from "./reconcile.ts"
 
 // Pure text for `jimmy run`.
 
@@ -22,7 +23,7 @@ export const describeAction = (action: Action): string => {
     case "implement":
       return "implementer implements the unit"
     case "fix":
-      return `implementer fixes ${FIX_LABEL[action.cause]}: ${action.findings.join("; ")}`
+      return `implementer fixes ${FIX_LABEL[action.cause]} (round ${action.round}): ${action.findings.join("; ")}`
     case "verify":
       return `run the verify commands in the sandbox at ${action.head}`
     case "push":
@@ -76,4 +77,57 @@ export const formatRun = (revision: string, reconciliation: Reconciliation, dryR
       ? "Dry run: nothing was started, pushed, or recorded."
       : ""
   return [`${dryRun ? "DRY RUN" : "RUN"} ${revision}`, ...lines, footer].filter((line) => line !== "").join("\n")
+}
+
+type Usage = Extract<LedgerEvent, { type: "usage" }>
+type Problems = Extract<LedgerEvent, { type: "problems" }>
+
+const isUsage = (event: LedgerEvent): event is Usage => event.type === "usage"
+const isProblems = (event: LedgerEvent): event is Problems => event.type === "problems"
+
+const count = (tokens: number) =>
+  tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : tokens >= 1_000 ? `${(tokens / 1_000).toFixed(1)}k` : String(tokens)
+
+type Totals = { readonly runs: number; readonly input: number; readonly output: number; readonly cacheRead: number; readonly cacheWrite: number; readonly thinking: number }
+
+const ZERO: Totals = { runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 }
+
+const addUsage = (totals: Totals, usage: Usage): Totals =>
+  usage.models.reduce(
+    (sum, model) => ({
+      ...sum,
+      input: sum.input + model.input,
+      output: sum.output + model.output,
+      cacheRead: sum.cacheRead + model.cacheRead,
+      cacheWrite: sum.cacheWrite + model.cacheWrite,
+      thinking: sum.thinking + model.thinking
+    }),
+    { ...totals, runs: totals.runs + 1 }
+  )
+
+// Tokens by unit and by what each run was launched to do, so a stage's cost
+// (the contract and its challenge, review, fixes) can be compared.
+const tokensByStage = (events: ReadonlyArray<LedgerEvent>): ReadonlyMap<string, Totals> =>
+  events.filter(isUsage).reduce((stages, usage) => {
+    const key = `${usage.unit} ${usage.action}`
+    return new Map(stages).set(key, addUsage(stages.get(key) ?? ZERO, usage))
+  }, new Map<string, Totals>())
+
+const formatStage = ([stage, totals]: readonly [string, Totals]) =>
+  `  ${stage}: ${totals.runs} run${totals.runs === 1 ? "" : "s"}, in ${count(totals.input)}, out ${count(totals.output)}, thinking ${count(totals.thinking)}, cache read ${count(totals.cacheRead)}, cache write ${count(totals.cacheWrite)}`
+
+export const formatLedger = (events: ReadonlyArray<LedgerEvent>, budget: RunBudget): string => {
+  const dispatched = events.filter((event) => event.type === "dispatched").length
+  if (dispatched === 0) return ""
+  const unmeasured = dispatched - events.filter(isUsage).length
+  const spend = `Spent $${runSpend(events, budget.perRunUsd).toFixed(2)} of the $${budget.runUsd} run budget at list price${
+    unmeasured > 0 ? `; ${unmeasured} run${unmeasured === 1 ? "" : "s"} recorded no usage and count at $${budget.perRunUsd} each` : ""
+  }.`
+  const problems = events.filter(isProblems).flatMap((event) => event.problems.map((problem) => `  ${event.unit} ${event.role}: ${problem}`))
+  return [
+    spend,
+    "Tokens by stage:",
+    ...[...tokensByStage(events)].map(formatStage),
+    ...(problems.length > 0 ? ["Agents reported problems:", ...problems] : [])
+  ].join("\n")
 }

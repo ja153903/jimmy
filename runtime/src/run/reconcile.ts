@@ -16,7 +16,10 @@ export const LIMITS = {
   checkErrors: 2,
   agentFailures: 2,
   // Gate runs at one head while CI is pending or a required check is absent.
-  gateWaits: 30
+  gateWaits: 30,
+  // The least list-price spend worth launching an agent with; below it, the
+  // run budget counts as spent.
+  minLaunchUsd: 0.1
 } as const
 
 export type ForgePullRequest = {
@@ -27,8 +30,13 @@ export type ForgePullRequest = {
   readonly baseRefName: string
 }
 
+// runUsd: the whole run's spend limit. perRunUsd: one agent run's cap, which
+// a run that recorded no usage is counted at.
+export type RunBudget = { readonly runUsd: number; readonly perRunUsd: number }
+
 export type ReconcileInput = {
   readonly plan: Plan
+  readonly budget: RunBudget
   // sha256 of plan.yaml's bytes now; a unit started under another holds the run.
   readonly planDigest: string
   readonly events: ReadonlyArray<LedgerEvent>
@@ -49,7 +57,7 @@ export type Action =
   | { readonly kind: "challenge"; readonly unit: UnitId; readonly round: number }
   | { readonly kind: "revise-contract"; readonly unit: UnitId; readonly findings: ReadonlyArray<string> }
   | { readonly kind: "implement"; readonly unit: UnitId }
-  | { readonly kind: "fix"; readonly unit: UnitId; readonly cause: FixCause; readonly findings: ReadonlyArray<string> }
+  | { readonly kind: "fix"; readonly unit: UnitId; readonly cause: FixCause; readonly findings: ReadonlyArray<string>; readonly round: number }
   | { readonly kind: "verify"; readonly unit: UnitId; readonly head: Sha }
   | { readonly kind: "push"; readonly unit: UnitId; readonly branch: string; readonly head: Sha; readonly lease: Sha | null }
   | { readonly kind: "open-pr"; readonly unit: UnitId; readonly branch: string; readonly base: string }
@@ -141,7 +149,7 @@ const running = (events: ReadonlyArray<Indexed>): UnitStatus | undefined => {
     (entry) =>
       entry.index > dispatched.index &&
       (successSession(action, entry.event) === session ||
-        (entry.event.type === "agent-failed" && entry.event.role === role && entry.event.session === session))
+        ((entry.event.type === "agent-failed" || entry.event.type === "abandoned") && entry.event.role === role && entry.event.session === session))
   )
   return ended ? undefined : { kind: "running", role, session }
 }
@@ -169,7 +177,7 @@ const STILL: Record<FixCause, string> = {
 
 const fixOrBlock = (unit: Unit, events: ReadonlyArray<Indexed>, cause: FixCause, findings: ReadonlyArray<string>): UnitStatus => {
   const fixes = all(events, "implemented").length - 1
-  return fixes >= LIMITS.fixes ? blocked(`${STILL[cause]} after ${fixes} fixes`) : act({ kind: "fix", unit: unit.id, cause, findings })
+  return fixes >= LIMITS.fixes ? blocked(`${STILL[cause]} after ${fixes} fixes`) : act({ kind: "fix", unit: unit.id, cause, findings, round: fixes + 1 })
 }
 
 // The forge view of the unit's recorded PR. Anything the runtime did not do
@@ -340,6 +348,76 @@ const runLevelHolds = (plan: Plan, planDigest: string, events: ReadonlyArray<Led
   ]
 }
 
+// The agent run an action launches, if it launches one.
+export const agentAction = (action: Action): DispatchedAction | undefined => {
+  switch (action.kind) {
+    case "write-contract":
+    case "revise-contract":
+    case "implement":
+    case "fix":
+    case "challenge":
+    case "review":
+      return action.kind
+    case "start":
+    case "verify":
+    case "push":
+    case "open-pr":
+    case "adopt-pr":
+    case "attest":
+    case "gate":
+      return undefined
+    default: {
+      const exhaustive: never = action
+      return exhaustive
+    }
+  }
+}
+
+// List-price spend so far. A dispatched run with no usage event, because it
+// was stopped or died with the runtime, counts at the per-run cap.
+export const runSpend = (events: ReadonlyArray<LedgerEvent>, perRunUsd: number): number => {
+  const measured = new Map<string, number>(
+    events.flatMap((event) => (event.type === "usage" ? [[event.session, event.models.reduce((sum, model) => sum + model.costUsd, 0)]] : []))
+  )
+  return events.reduce((sum, event) => (event.type === "dispatched" ? sum + (measured.get(event.session) ?? perRunUsd) : sum), 0)
+}
+
+// Agent runs dispatched with no outcome. Under the run lock nothing else is
+// running, so each one died with an earlier runtime process.
+export type OrphanedRun = { readonly unit: UnitId; readonly revision: number; readonly role: AgentRole; readonly session: string }
+
+export const orphanedRuns = (events: ReadonlyArray<LedgerEvent>): ReadonlyArray<OrphanedRun> => {
+  const indexed = events.map((event, index) => ({ event, index }))
+  const units = [...new Set(events.map((event) => event.unit))]
+  return units.flatMap((unit) => {
+    const dispatched = last(indexed.filter((entry) => entry.event.unit === unit), "dispatched")
+    const status = running(indexed.filter((entry) => entry.event.unit === unit))
+    return status?.kind === "running" && dispatched !== undefined
+      ? [{ unit, revision: dispatched.event.revision, role: status.role, session: status.session }]
+      : []
+  })
+}
+
+// Each of this tick's agent launches gets an equal share of what the run
+// budget has left, at most the per-run cap, rounded down to the cent so the
+// shares never add up to more than is left. The epsilon keeps float error
+// (5.1 - 5 is 0.0999...) from costing a cent.
+export const launchCap = (budget: RunBudget, spent: number, launches: number): number =>
+  Math.floor(Math.min(budget.perRunUsd, Math.max(0, budget.runUsd - spent) / Math.max(1, launches)) * 100 + 1e-6) / 100
+
+const isAgentLaunch = (status: UnitStatus): boolean => status.kind === "act" && agentAction(status.action) !== undefined
+
+// Holds every agent launch when their shares would fall below the least
+// worth launching with; the runtime's own steps go on.
+type UnitEntry = { readonly unit: UnitId; readonly status: UnitStatus }
+
+const withinBudget = (budget: RunBudget, spent: number, units: ReadonlyArray<UnitEntry>): ReadonlyArray<UnitEntry> => {
+  const launches = units.filter((entry) => isAgentLaunch(entry.status)).length
+  if (launches === 0 || launchCap(budget, spent, launches) >= LIMITS.minLaunchUsd) return units
+  const reason = `the run budget is spent: $${spent.toFixed(2)} of $${budget.runUsd} at list price, too little left to launch ${launches} agent${launches === 1 ? "" : "s"}`
+  return units.map((entry) => (isAgentLaunch(entry.status) ? { unit: entry.unit, status: { kind: "waiting", reason } } : entry))
+}
+
 export const reconcile = (input: ReconcileInput): Reconciliation => {
   const { plan } = input
   const reasons = runLevelHolds(plan, input.planDigest, input.events)
@@ -377,7 +455,8 @@ export const reconcile = (input: ReconcileInput): Reconciliation => {
     })
   }
 
-  const units = plan.units.map((unit) => ({ unit: unit.id, status: statusOf(unit) }))
+  const spent = runSpend(input.events, input.budget.perRunUsd)
+  const units = withinBudget(input.budget, spent, plan.units.map((unit) => ({ unit: unit.id, status: statusOf(unit) })))
   return {
     kind: "units",
     units,
