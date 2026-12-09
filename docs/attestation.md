@@ -75,7 +75,7 @@ gaps: [S2 conflict path not exercised live]
 
 The runtime merges, or offers the merge to a human per the plan's [merge rule](plan.md#derived-properties), only when every rule holds:
 
-1. **Live head.** `head` equals the PR's current head SHA, the PR is open and not a draft, and forge CI is green at that SHA: every check in the plan's `target.required_checks` reported as a check run, at least one check reported, no run of any check is unfinished, and the latest run of each reported check passed. Check runs and commit statuses are separate checks even when their names match.
+1. **Live head.** `head` equals the PR's current head SHA, the PR is open and not a draft, and forge CI is green at that SHA: every check in the plan's `target.required_checks` reported as a check run, at least one check reported, no run of any check is unfinished, and the latest run of each reported check passed. Check runs and commit statuses are separate checks even when their names match. When the operator runs the gate with `--ci-optional`, CI that has not reported, has not finished, or is missing a required check passes this rule; CI that failed still holds. Use it only where the runtime's own verify run is the evidence you trust.
 2. **Clean evidence.** Every check has `exit: 0` and `tree` equal to `head`. A dirty tree cannot be attested.
 3. **Coverage.** Every scenario in the unit's `covers` has status `covered` with at least one evidence index. A `gap` blocks auto-merge and goes to a human.
 4. **Live proof.** A unit with `interaction: true` has a passing `live` check.

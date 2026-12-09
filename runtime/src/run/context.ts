@@ -23,6 +23,7 @@ export const runContext = (input: {
   readonly allowDomains: ReadonlyArray<string>
   readonly budgetUsd: number
   readonly checkTimeoutSeconds: number
+  readonly ciOptional: boolean
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -39,6 +40,7 @@ export const runContext = (input: {
       repo,
       stateRoot,
       ledgerPath: path.resolve(input.ledgerPath),
+      ciOptional: input.ciOptional,
       environment: {
         claude: "claude",
         pluginDir: path.resolve(PLUGIN_DIR),

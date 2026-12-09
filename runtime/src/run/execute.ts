@@ -39,6 +39,8 @@ export type RunContext = {
   readonly repo: string
   readonly stateRoot: string
   readonly ledgerPath: string
+  // The operator lets absent or unfinished CI pass the gate; failed CI holds.
+  readonly ciOptional: boolean
   readonly environment: AgentEnvironment
 }
 
@@ -329,7 +331,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         return yield* emit({ ...meta(), type: "attested", head: action.head, digest: digest.success })
       }
       case "gate": {
-        const result = yield* repoWrite(runGate(action.number, context.planPath, { stack: true }, repo))
+        const result = yield* repoWrite(runGate(action.number, context.planPath, { stack: true, ciOptional: context.ciOptional }, repo))
         const pr = yield* viewPullRequest(plan.target.repo, action.number)
         const ci = ciSummary(ciState(pr.statusCheckRollup, plan.target.required_checks))
         const attested = events.filter((event): event is Of<"attested"> => event.type === "attested" && event.unit === unit.id && event.head === action.head).at(-1)

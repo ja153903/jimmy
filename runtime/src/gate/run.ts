@@ -16,10 +16,11 @@ import { checkGate, checkUnusableAttestation, ciState, type GateFailure, type Ga
 import type { Sha } from "./schema.ts"
 
 export type GateResult =
-  | { readonly kind: "held"; readonly failures: ReadonlyArray<GateFailure>; readonly requiredChecks: number }
+  | { readonly kind: "held"; readonly failures: ReadonlyArray<GateFailure>; readonly requiredChecks: number; readonly ciOptional: boolean }
   | {
       readonly kind: "passed"
       readonly requiredChecks: number
+      readonly ciOptional: boolean
       readonly revision: string
       readonly unit: string
       readonly head: Sha
@@ -38,7 +39,8 @@ export const runGate = (number: number, planPath: string, mode: GateMode, direct
     const loaded = yield* loadPlan(planPath)
     const { plan } = loaded
     const requiredChecks = plan.target.required_checks.length
-    const held = (failures: ReadonlyArray<GateFailure>): GateResult => ({ kind: "held", failures, requiredChecks })
+    const { ciOptional } = mode
+    const held = (failures: ReadonlyArray<GateFailure>): GateResult => ({ kind: "held", failures, requiredChecks, ciOptional })
     const spec = yield* readSpecFile(loaded)
     const pr = yield* viewPullRequest(plan.target.repo, number)
     const pullRequest: PullRequestState = {
@@ -72,6 +74,7 @@ export const runGate = (number: number, planPath: string, mode: GateMode, direct
     return {
       kind: "passed",
       requiredChecks,
+      ciOptional,
       revision: `${plan.id}@${plan.revision}`,
       unit: unit.id,
       head,

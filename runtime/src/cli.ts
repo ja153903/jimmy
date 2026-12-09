@@ -3,6 +3,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, FileSystem, Path } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { formatGate } from "./gate/report.ts"
+import type { GateMode } from "./gate/rules.ts"
 import { runGate } from "./gate/run.ts"
 import { runContext } from "./run/context.ts"
 import { runTick } from "./run/execute.ts"
@@ -48,9 +49,9 @@ const checkPlan = (planPath: string, mode: Mode) =>
 
 const reportError = (message: string) => Console.error(message).pipe(Effect.andThen(setExitCode(EXIT.error)))
 
-const gatePullRequest = (number: number, planPath: string, stack: boolean) =>
+const gatePullRequest = (number: number, planPath: string, mode: GateMode) =>
   Effect.gen(function* () {
-    const result = yield* runGate(number, planPath, { stack })
+    const result = yield* runGate(number, planPath, mode)
     yield* Console.log(formatGate(number, result))
     return yield* setExitCode(result.kind === "passed" ? EXIT.pass : EXIT.failures)
   }).pipe(
@@ -65,8 +66,13 @@ const gatePullRequest = (number: number, planPath: string, stack: boolean) =>
 
 const gate = Command.make(
   "gate",
-  { pr: Argument.Int("pr"), plan: Flag.String("plan"), stack: Flag.Boolean("stack").pipe(Flag.withDefault(false)) },
-  ({ pr, plan, stack }) => gatePullRequest(pr, plan, stack)
+  {
+    pr: Argument.Int("pr"),
+    plan: Flag.String("plan"),
+    stack: Flag.Boolean("stack").pipe(Flag.withDefault(false)),
+    ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false))
+  },
+  ({ pr, plan, stack, ciOptional }) => gatePullRequest(pr, plan, { stack, ciOptional })
 )
 
 type RunOptions = {
@@ -74,6 +80,7 @@ type RunOptions = {
   readonly allowDomains: ReadonlyArray<string>
   readonly budgetUsd: number
   readonly checkTimeoutSeconds: number
+  readonly ciOptional: boolean
 }
 
 // Stack mode only: every unit has at most one dependency. Without --dry-run,
@@ -125,9 +132,11 @@ const run = Command.make(
     dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
     allowDomains: Flag.String("allow-domain").pipe(Flag.atLeast(0)),
     budgetUsd: Flag.Int("budget-usd").pipe(Flag.withDefault(5)),
-    checkTimeoutSeconds: Flag.Int("check-timeout-seconds").pipe(Flag.withDefault(1200))
+    checkTimeoutSeconds: Flag.Int("check-timeout-seconds").pipe(Flag.withDefault(1200)),
+    ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false))
   },
-  ({ plan, dryRun, allowDomains, budgetUsd, checkTimeoutSeconds }) => runPlan(plan, { dryRun, allowDomains, budgetUsd, checkTimeoutSeconds })
+  ({ plan, dryRun, allowDomains, budgetUsd, checkTimeoutSeconds, ciOptional }) =>
+    runPlan(plan, { dryRun, allowDomains, budgetUsd, checkTimeoutSeconds, ciOptional })
 )
 
 const check = Command.make(

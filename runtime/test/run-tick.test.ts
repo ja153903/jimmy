@@ -92,7 +92,8 @@ if (group === "pr" && verb === "list") {
   save()
 } else if (group === "pr" && verb === "view") {
   const pr = state.prs.find((candidate) => candidate.number === Number(args[2]))
-  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
+  const noCi = existsSync(process.env.STUB_MODE) && readFileSync(process.env.STUB_MODE, "utf8").trim() === "no-ci"
+  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: noCi ? [] : [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
 } else {
   process.stderr.write("gh stub: unexpected " + args.join(" ") + "\\n")
   process.exit(1)
@@ -340,5 +341,18 @@ describe("jimmy run settles every action", () => {
     expect(failed.out).toContain("P1 implement")
     expect(ledgerTypes().at(-1)).toBe("agent-failed")
     expect(tick("--dry-run").out).toMatch(/P1\s+next\s+implement/)
+  })
+})
+
+describe("jimmy run --ci-optional", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("verifies a unit whose PR has no CI only when the operator makes CI optional", { timeout: 120_000 }, () => {
+    writeFileSync(join(dir, "mode"), "no-ci")
+    for (let index = 0; index < 8; index += 1) expect(tick().status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "gated", result: "hold", ci: "none" })
+    expect(tick("--ci-optional").status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "gated", result: "pass", ci: "none" })
+    expect(tick("--dry-run").out).toMatch(/P1\s+verified/)
   })
 })
