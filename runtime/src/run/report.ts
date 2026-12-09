@@ -6,7 +6,6 @@ import { runSpend, type Action, type FixCause, type Reconciliation, type RunBudg
 const FIX_LABEL: Record<FixCause, string> = {
   review: "review findings",
   ci: "CI failures",
-  contract: "code that predates its contract",
   checks: "failing verify commands"
 }
 
@@ -14,12 +13,6 @@ export const describeAction = (action: Action): string => {
   switch (action.kind) {
     case "start":
       return `start ${action.branch} from ${action.parent}`
-    case "write-contract":
-      return "implementer writes the contract"
-    case "challenge":
-      return `challenger reviews the contract (round ${action.round})`
-    case "revise-contract":
-      return `implementer revises the contract: ${action.findings.join("; ")}`
     case "implement":
       return "implementer implements the unit"
     case "fix":
@@ -108,7 +101,7 @@ const addUsage = (totals: Totals, usage: Usage): Totals =>
   )
 
 // Tokens by unit and by what each run was launched to do, so a stage's cost
-// (the contract and its challenge, review, fixes) can be compared.
+// (implementation, review, fixes) can be compared.
 const tokensByStage = (events: ReadonlyArray<LedgerEvent>): ReadonlyMap<string, Totals> =>
   events.filter(isUsage).reduce((stages, usage) => {
     const key = `${usage.unit} ${usage.action}`

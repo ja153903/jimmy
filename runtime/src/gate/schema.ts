@@ -56,10 +56,6 @@ export const Attestation = Schema.Struct({
   contract: Contract,
   checks: Schema.Array(AttestedCheck),
   scenarios: Schema.Array(ScenarioEvidence),
-  challenge: Schema.Struct({
-    status: Schema.Literals(["pass", "issues", "not_required", "missing"]),
-    run: RuntimeText
-  }),
   review: Schema.Struct({
     tier: Schema.Literals(["fast", "deep"]),
     run: RuntimeText,

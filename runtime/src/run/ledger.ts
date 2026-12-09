@@ -19,7 +19,7 @@ export class LedgerUnreadable extends Data.TaggedError("LedgerUnreadable")<{
   readonly reason: string
 }> {}
 
-export const AgentRole = Schema.Literals(["implementer", "challenger", "reviewer"])
+export const AgentRole = Schema.Literals(["implementer", "reviewer"])
 export type AgentRole = typeof AgentRole.Type
 
 const Text = Schema.NonEmptyString
@@ -28,7 +28,7 @@ const Timestamp = Schema.String.pipe(Schema.check(Schema.makeFilter(isRfc3339, {
 const PullRequestNumber = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)))
 
 // What an agent run was launched to do; only that action's outcome ends it.
-export const DispatchedAction = Schema.Literals(["write-contract", "revise-contract", "implement", "fix", "challenge", "review"])
+export const DispatchedAction = Schema.Literals(["implement", "fix", "review"])
 export type DispatchedAction = typeof DispatchedAction.Type
 
 const Count = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))
@@ -66,7 +66,6 @@ export const LedgerEvent = Schema.Union([
   // Problems an agent reported in the task or its environment, for the operator.
   event("problems", { role: AgentRole, session: Text, problems: Schema.Array(Text) }),
   event("contract", { session: Text }),
-  event("challenge", { run: Text, verdict: Schema.Literals(["pass", "issues"]), findings: Schema.Array(Finding) }),
   event("implemented", { session: Text, head: Sha }),
   event("agent-failed", { role: AgentRole, session: Text, reason: Text }),
   // A run that died with an earlier runtime process. It ends the run but is

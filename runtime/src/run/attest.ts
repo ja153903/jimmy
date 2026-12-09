@@ -2,7 +2,6 @@ import { createHash } from "node:crypto"
 import { Result } from "effect"
 import { attestationBlocks } from "../gate/extract.ts"
 import type { Attestation, Contract, Sha } from "../gate/schema.ts"
-import { reviewTier } from "../plan/derive.ts"
 import type { Plan, Unit } from "../plan/schema.ts"
 import type { ImplementationOutput } from "./agent.ts"
 import type { LedgerEvent } from "./ledger.ts"
@@ -22,12 +21,10 @@ export type AttestInput = {
   readonly contract: Contract
   readonly implementation: ImplementationOutput
   readonly review: Of<"review">
-  readonly challenge: Of<"challenge"> | undefined
 }
 
 export const buildAttestation = (input: AttestInput): Attestation => {
   const { unit, head } = input
-  const deep = reviewTier(unit) === "deep"
   return {
     version: 1,
     plan: `${input.plan.id}@${input.plan.revision}`,
@@ -38,9 +35,6 @@ export const buildAttestation = (input: AttestInput): Attestation => {
     contract: input.contract,
     checks: unit.verify.map((check) => ({ kind: check.kind, run: check.run, cwd: check.cwd, exit: 0, result: "exit 0 in the runtime's sandbox", tree: head })),
     scenarios: input.implementation.scenarios,
-    challenge: deep
-      ? { status: input.challenge?.verdict ?? "missing", run: input.challenge?.run ?? null }
-      : { status: "not_required", run: null },
     review: {
       tier: input.review.tier,
       run: input.review.run,

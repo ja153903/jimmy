@@ -159,52 +159,25 @@ describe("reconcile", () => {
     })
   })
 
-  it("never implements a risk unit before a passing challenge (R6)", () => {
+  it("implements a risk unit at once, with its contract, and reviews it at the deep tier (R6)", () => {
     const base = [...p1Verified, started("P2", "jimmy/demo/P1")]
-    expect(kindOf(statusOf(base, "P2", [p1Prs]))).toBe("write-contract")
-    const contracted = [...base, ev("contract", "P2", { session: "s2" })]
-    expect(statusOf(contracted, "P2", [p1Prs])).toMatchObject({ kind: "act", action: { kind: "challenge", round: 1 } })
-    const challenged = (verdict: string, run: string) => ev("challenge", "P2", { run, verdict, findings: verdict === "issues" ? [{ summary: "gap" }] : [] })
-    const issues = [...contracted, challenged("issues", "c1")]
-    expect(statusOf(issues, "P2", [p1Prs])).toMatchObject({ kind: "act", action: { kind: "revise-contract", findings: ["gap"] } })
-    const revised = [...issues, ev("contract", "P2", { session: "s2" })]
-    expect(statusOf(revised, "P2", [p1Prs])).toMatchObject({ kind: "act", action: { kind: "challenge", round: 2 } })
-    expect(kindOf(statusOf([...revised, challenged("pass", "c2")], "P2", [p1Prs]))).toBe("implement")
-    expect(kindOf(statusOf([...revised, challenged("issues", "c2")], "P2", [p1Prs]))).toBe("blocked")
-  })
-
-  it("re-challenges when a fix changes the contract", () => {
-    const passed = [
-      ...p1Verified,
-      started("P2", "jimmy/demo/P1"),
+    expect(kindOf(statusOf(base, "P2", [p1Prs]))).toBe("implement")
+    const implemented = [
+      ...base,
+      ev("dispatched", "P2", { role: "implementer", action: "implement", session: "s2" }),
       ev("contract", "P2", { session: "s2" }),
-      ev("challenge", "P2", { run: "c1", verdict: "pass", findings: [] }),
       ev("implemented", "P2", { session: "s2", head: H2 }),
-      ev("contract", "P2", { session: "s2" })
-    ]
-    expect(kindOf(statusOf(passed, "P2", [p1Prs]))).toBe("challenge")
-  })
-
-  it("never pushes code written before a revised contract (review finding 1)", () => {
-    const deep = [
-      ...p1Verified,
-      started("P2", "jimmy/demo/P1"),
-      ev("contract", "P2", { session: "s2" }),
-      ev("challenge", "P2", { run: "c1", verdict: "pass", findings: [] }),
-      ev("implemented", "P2", { session: "s2", head: H2 }),
+      ev("checked", "P2", { head: H2, outcome: "passed", failures: [] }),
       ev("pushed", "P2", { head: H2 }),
-      ev("pr", "P2", { number: 11 }),
-      reviewEvent("P2", "2", "issues"),
-      ev("contract", "P2", { session: "fx" }),
-      ev("implemented", "P2", { session: "fx", head: H3 }),
-      ev("challenge", "P2", { run: "c2", verdict: "issues", findings: [{ summary: "C2 is wrong" }] }),
-      ev("contract", "P2", { session: "fx2" }),
-      ev("challenge", "P2", { run: "c3", verdict: "pass", findings: [] })
+      ev("pr", "P2", { number: 11 })
     ]
     const prs = [p1Prs, ["P2", [open(11, "2", "jimmy/demo/P1")]]] as const
-    expect(statusOf(deep, "P2", prs)).toMatchObject({ kind: "act", action: { kind: "fix", cause: "contract" } })
-    const beforePr = [...p1Verified, started("P2", "jimmy/demo/P1"), ev("contract", "P2", { session: "s" }), ev("challenge", "P2", { run: "c1", verdict: "pass", findings: [] }), ev("implemented", "P2", { session: "s", head: H2 }), ev("contract", "P2", { session: "s" }), ev("challenge", "P2", { run: "c2", verdict: "pass", findings: [] })]
-    expect(kindOf(statusOf(beforePr, "P2", [p1Prs]))).toBe("implement")
+    expect(statusOf(implemented, "P2", prs)).toMatchObject({ kind: "act", action: { kind: "review", tier: "deep", head: H2 } })
+  })
+
+  it("keeps an implementer running while it writes its contract, until it implements", () => {
+    const writing = [...p1Verified, started("P2", "jimmy/demo/P1"), ev("dispatched", "P2", { role: "implementer", action: "implement", session: "s2" }), ev("contract", "P2", { session: "s2" })]
+    expect(statusOf(writing, "P2", [p1Prs])).toEqual({ kind: "running", role: "implementer", session: "s2" })
   })
 
   it("honors blocked and failure caps for a unit that never started (review finding 2)", () => {

@@ -200,7 +200,7 @@ const checkReviewedDiff = ({ attestation, observed }: GateInput): ReadonlyArray<
 
 const checkReview = (input: GateInput): ReadonlyArray<GateFailure> => {
   const { unit, attestation } = input
-  const { review, challenge } = attestation
+  const { review } = attestation
   const deep = reviewTier(unit) === "deep"
   return [
     ...(review.verdict === "pass" ? [] : [fail(5, `review verdict is ${review.verdict}`)]),
@@ -208,8 +208,7 @@ const checkReview = (input: GateInput): ReadonlyArray<GateFailure> => {
     ...review.findings
       .filter((finding) => finding.disposition === "open")
       .map((finding) => fail(5, `finding is open: ${finding.summary}`)),
-    ...(deep && review.tier !== "deep" ? [fail(5, `${unit.id} has risk, so it needs a deep review, not ${review.tier}`)] : []),
-    ...(deep && challenge.status !== "pass" ? [fail(5, `${unit.id} has risk, so it needs challenge pass, not ${challenge.status}`)] : [])
+    ...(deep && review.tier !== "deep" ? [fail(5, `${unit.id} has risk, so it needs a deep review, not ${review.tier}`)] : [])
   ]
 }
 

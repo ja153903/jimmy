@@ -94,8 +94,9 @@ if (group === "pr" && verb === "list") {
   save()
 } else if (group === "pr" && verb === "view") {
   const pr = state.prs.find((candidate) => candidate.number === Number(args[2]))
-  const noCi = existsSync(process.env.STUB_MODE) && readFileSync(process.env.STUB_MODE, "utf8").trim() === "no-ci"
-  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: noCi ? [] : [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
+  const stubMode = existsSync(process.env.STUB_MODE) ? readFileSync(process.env.STUB_MODE, "utf8").trim() : ""
+  const noCi = stubMode === "no-ci"
+  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: stubMode === "stale-view" ? "a".repeat(40) : sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: noCi ? [] : [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
 } else {
   process.stderr.write("gh stub: unexpected " + args.join(" ") + "\\n")
   process.exit(1)
@@ -288,6 +289,19 @@ describe("jimmy run refuses what it did not do", () => {
     expect(ledgerText()).toContain("moved outside the runtime")
   })
 
+  it("records no gate result when the forge shows the PR at another head (review)", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 7; index += 1) expect(tick().status).toBe(0)
+    expect(ledgerTypes().at(-1)).toBe("attested")
+    writeFileSync(join(dir, "mode"), "stale-view")
+    const lagging = tick()
+    expect(lagging.status).toBe(2)
+    expect(lagging.out).toContain(`the forge shows PR #1 at ${"a".repeat(40)}`)
+    expect(ledgerTypes().at(-1)).toBe("attested")
+    rmSync(join(dir, "mode"))
+    expect(tick().status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "gated", result: "pass" })
+  })
+
   it("blocks when the PR's attestation block is not the one the runtime wrote (R5, F6)", { timeout: 120_000 }, () => {
     for (let index = 0; index < 7; index += 1) expect(tick().status).toBe(0)
     const state = JSON.parse(readFileSync(join(dir, "gh.json"), "utf8"))
@@ -303,36 +317,17 @@ describe("jimmy run refuses what it did not do", () => {
 describe("jimmy run, a unit with risk", () => {
   beforeEach(() => setup("test -f src/a/x.txt", "[retries]"))
 
-  it("writes and challenges a contract before implementing, then gets a deep review (R6)", { timeout: 180_000 }, () => {
-    for (let index = 0; index < 10; index += 1) expect(tick().status).toBe(0)
-    expect(ledgerTypes()).toEqual([
-      "started",
-      "dispatched",
-      "usage",
-      "contract",
-      "dispatched",
-      "usage",
-      "challenge",
-      "dispatched",
-      "usage",
-      "implemented",
-      "checked",
-      "pushed",
-      "pr",
-      "dispatched",
-      "usage",
-      "review",
-      "attested",
-      "gated"
-    ])
+  it("implements a risk unit with its own contract, then gets a deep review (R6)", { timeout: 180_000 }, () => {
+    for (let index = 0; index < 8; index += 1) expect(tick().status).toBe(0)
+    expect(ledgerTypes()).toEqual(["started", "dispatched", "usage", "contract", "implemented", "checked", "pushed", "pr", "dispatched", "usage", "review", "attested", "gated"])
     expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ result: "pass" })
+    const implementer = recorded().find((run) => run.args.at(-1)?.startsWith("Implement") === true)
+    expect(implementer?.args.at(-1)).toContain("There is no contract yet: return one in contract.")
     const reviewer = recorded().find((run) => run.args.at(-1)?.startsWith("Review") === true)
-    // The reviewer agent pins no model, so the deep tier names one.
-    const challenger = recorded().find((run) => run.args.at(-1)?.startsWith("Challenge") === true)
-    for (const run of [reviewer, challenger]) {
-      if (run === undefined) throw new Error("missing deep-tier run")
-      expect(flagValue(run.args, "--model")).toBe("opus")
-    }
+    // The reviewer agent pins no model, so the deep tier names one, and it checks the implementer's reading of the spec.
+    expect(flagValue(reviewer?.args ?? [], "--model")).toBe("opus")
+    expect(reviewer?.args.at(-1)).toContain("a correct implementation of a wrong reading is a finding")
+    expect(recorded().filter((run) => run.args.at(-1)?.startsWith("Challenge") === true)).toEqual([])
   })
 })
 

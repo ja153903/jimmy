@@ -18,7 +18,7 @@ import {
   type ImplementationOutput as Implementation
 } from "./agent.ts"
 import { blockDigest, buildAttestation, pullRequestBody } from "./attest.ts"
-import { challengeBrief, contractBrief, implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
+import { implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
 import { deleteRef, fetch, git, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
 import { observeForge } from "./observe.ts"
 import { appendEvent, readLedger, type AgentRole, type DispatchedAction, type LedgerEvent } from "./ledger.ts"
@@ -178,50 +178,6 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         }
         return yield* emit({ ...meta(), type: "started", branch: action.branch, parent: action.parent, fingerprint: action.fingerprint, planDigest: action.planDigest })
       }
-      case "write-contract":
-      case "revise-contract": {
-        const revise =
-          action.kind === "revise-contract" ? { previous: yield* latestContract, findings: action.findings } : undefined
-        return yield* agentRun({
-          role: "implementer",
-          action: action.kind,
-          sha: yield* startSha,
-          branch: undefined,
-          agent: undefined,
-          model: undefined,
-          readOnly: true,
-          prompt: contractBrief(brief, revise),
-          schema: ContractOutput,
-          after: (session, _dir, output) =>
-            Effect.gen(function* () {
-              const contract = decodeOutput(ContractOutput, output)
-              if (Result.isFailure(contract)) return contract
-              yield* writeJson(runFile(path, context, unit.id, `${session}.contract.json`), contract.success)
-              yield* emit({ ...meta(), type: "contract", session })
-              return Result.succeed(undefined)
-            })
-        })
-      }
-      case "challenge": {
-        return yield* agentRun({
-          role: "challenger",
-          action: "challenge",
-          sha: yield* startSha,
-          branch: undefined,
-          agent: "jimmy:reviewer",
-          model: TIER_MODEL.deep,
-          readOnly: true,
-          prompt: challengeBrief(brief, yield* latestContract),
-          schema: VerdictOutput,
-          after: (session, _dir, output) =>
-            Effect.gen(function* () {
-              const verdict = decodeVerdict(output)
-              if (Result.isFailure(verdict)) return verdict
-              yield* emit({ ...meta(), type: "challenge", run: session, verdict: verdict.success.verdict, findings: verdict.success.findings })
-              return Result.succeed(undefined)
-            })
-        })
-      }
       case "implement":
       case "fix": {
         const start = yield* startSha
@@ -348,8 +304,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           patchId: yield* patchId(repo, base, action.head),
           contract,
           implementation: yield* latestImplementation,
-          review,
-          challenge: lastOf(events, unit.id, "challenge")
+          review
         })
         const body = pullRequestBody(unit, attestation)
         const digest = blockDigest(body)
@@ -358,6 +313,12 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         return yield* emit({ ...meta(), type: "attested", head: action.head, digest: digest.success })
       }
       case "gate": {
+        // A gate that saw another head would record a hold against this one;
+        // a lagging forge fails the action instead, and the next run retries.
+        const seen = yield* viewPullRequest(plan.target.repo, action.number)
+        if (seen.headRefOid !== action.head) {
+          return yield* new RunStateMissing({ reason: `the forge shows PR #${action.number} at ${seen.headRefOid}, not ${action.head}` })
+        }
         const result = yield* repoWrite(runGate(action.number, context.planPath, { stack: true, ciOptional: context.ciOptional }, repo))
         const pr = yield* viewPullRequest(plan.target.repo, action.number)
         const ci = ciSummary(ciState(pr.statusCheckRollup, plan.target.required_checks))

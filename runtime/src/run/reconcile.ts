@@ -9,7 +9,6 @@ import { unitFingerprint, type AgentRole, type DispatchedAction, type LedgerEven
 // nothing pushes after verification, so no branch ever needs a restack.
 
 export const LIMITS = {
-  challengeIssues: 2,
   fixes: 2,
   missingReviews: 3,
   // Sandbox or checkout errors while running verify at one head.
@@ -63,9 +62,6 @@ export type Action =
       readonly fingerprint: string
       readonly planDigest: string
     }
-  | { readonly kind: "write-contract"; readonly unit: UnitId }
-  | { readonly kind: "challenge"; readonly unit: UnitId; readonly round: number }
-  | { readonly kind: "revise-contract"; readonly unit: UnitId; readonly findings: ReadonlyArray<string> }
   | { readonly kind: "implement"; readonly unit: UnitId }
   | { readonly kind: "fix"; readonly unit: UnitId; readonly cause: FixCause; readonly findings: ReadonlyArray<string>; readonly round: number }
   | { readonly kind: "verify"; readonly unit: UnitId; readonly head: Sha }
@@ -76,9 +72,9 @@ export type Action =
   | { readonly kind: "attest"; readonly unit: UnitId; readonly number: number; readonly head: Sha }
   | { readonly kind: "gate"; readonly unit: UnitId; readonly number: number; readonly head: Sha }
 
-// Why a pushed implementation needs another round: review findings, failed CI,
-// or a contract revised after the code was written.
-export type FixCause = "review" | "ci" | "contract" | "checks"
+// Why an implementation needs another round: review findings, failed CI, or
+// verify commands that failed when the runtime ran them.
+export type FixCause = "review" | "ci" | "checks"
 
 export type UnitStatus =
   | { readonly kind: "act"; readonly action: Action }
@@ -117,18 +113,13 @@ const act = (action: Action): UnitStatus => ({ kind: "act", action })
 const blocked = (reason: string): UnitStatus => ({ kind: "blocked", reason })
 
 // The session id of a successful run that this event ends, by what the run
-// was launched to do. A fix may revise the contract on its way, so only its
-// implementation ends it.
+// was launched to do. An implementer may write or revise the contract on its
+// way, so only its implementation ends it.
 const successSession = (action: DispatchedAction, event: LedgerEvent): string | undefined => {
   switch (action) {
-    case "write-contract":
-    case "revise-contract":
-      return event.type === "contract" ? event.session : undefined
     case "implement":
     case "fix":
       return event.type === "implemented" ? event.session : undefined
-    case "challenge":
-      return event.type === "challenge" ? event.run : undefined
     case "review":
       return event.type === "review" ? event.run : undefined
     default: {
@@ -139,20 +130,18 @@ const successSession = (action: DispatchedAction, event: LedgerEvent): string | 
 }
 
 const ROLE_ACTIONS: Record<AgentRole, ReadonlyArray<DispatchedAction>> = {
-  implementer: ["write-contract", "revise-contract", "implement", "fix"],
-  challenger: ["challenge"],
+  implementer: ["implement", "fix"],
   reviewer: ["review"]
 }
 
-// A success event counts only if its run did not fail afterwards: a fixer may
-// write a contract and then crash, and that crash still counts.
+// A success event counts only if its run did not fail afterwards.
 const isSuccess = (role: AgentRole, event: LedgerEvent, failedSessions: ReadonlySet<string>): boolean =>
   ROLE_ACTIONS[role].some((action) => {
     const session = successSession(action, event)
     return session !== undefined && !failedSessions.has(session)
   })
 
-const ROLES: ReadonlyArray<AgentRole> = ["implementer", "challenger", "reviewer"]
+const ROLES: ReadonlyArray<AgentRole> = ["implementer", "reviewer"]
 
 const running = (events: ReadonlyArray<Indexed>): UnitStatus | undefined => {
   const dispatched = last(events, "dispatched")
@@ -184,8 +173,7 @@ const failedTooOften = (events: ReadonlyArray<Indexed>): UnitStatus | undefined 
 const STILL: Record<FixCause, string> = {
   checks: "verify still fails",
   review: "review still finds issues",
-  ci: "CI still fails",
-  contract: "the code still predates its contract"
+  ci: "CI still fails"
 }
 
 const fixOrBlock = (unit: Unit, events: ReadonlyArray<Indexed>, cause: FixCause, findings: ReadonlyArray<string>): UnitStatus => {
@@ -231,21 +219,6 @@ const checkPullRequest = (
       ? `PR #${recorded} still shows the runtime's earlier head ${forge.head}, ${Math.round(sincePush / 60_000)} minutes after it pushed ${pushedHead}`
       : `PR #${recorded} head ${forge.head} was not pushed by the runtime`
   )
-}
-
-const deepContract = (unit: Unit, events: ReadonlyArray<Indexed>): UnitStatus | undefined => {
-  const contract = last(events, "contract")
-  if (contract === undefined) return act({ kind: "write-contract", unit: unit.id })
-  const challenges = all(events, "challenge")
-  const latest = challenges.at(-1)
-  if (latest === undefined || latest.index < contract.index) {
-    return act({ kind: "challenge", unit: unit.id, round: challenges.length + 1 })
-  }
-  if (latest.event.verdict === "pass") return undefined
-  const issues = challenges.filter((entry) => entry.event.verdict === "issues").length
-  return issues >= LIMITS.challengeIssues
-    ? blocked(`the contract challenge found issues ${issues} times`)
-    : act({ kind: "revise-contract", unit: unit.id, findings: latest.event.findings.map((finding) => finding.summary) })
 }
 
 const reviewAndGate = (clock: Clock, unit: Unit, events: ReadonlyArray<Indexed>, number: number, head: Sha): UnitStatus => {
@@ -312,20 +285,10 @@ const startedStatus = (input: ReconcileInput, unit: Unit, events: ReadonlyArray<
     if (forgeProblem !== undefined) return forgeProblem
   }
 
-  if (reviewTier(unit) === "deep") {
-    const contract = deepContract(unit, events)
-    if (contract !== undefined) return contract
-  }
+  // The implementer writes the unit's contract with its first implementation;
+  // the review then checks the code and the contract against the spec.
   const implemented = last(events, "implemented")
   if (implemented === undefined) return act({ kind: "implement", unit: unit.id })
-  // Code written before the latest contract was built against a contract
-  // that has since changed; it is never pushed or reviewed as is.
-  const contract = last(events, "contract")
-  if (contract !== undefined && implemented.index < contract.index) {
-    return recorded === undefined
-      ? act({ kind: "implement", unit: unit.id })
-      : fixOrBlock(unit, events, "contract", ["the contract changed after this code was written; implement it again"])
-  }
   if (implemented.event.head !== pushedHead) {
     const head = implemented.event.head
     const checks = all(events, "checked").filter((entry) => entry.event.head === head)
@@ -386,11 +349,8 @@ const runLevelHolds = (plan: Plan, planDigest: string, events: ReadonlyArray<Led
 // The agent run an action launches, if it launches one.
 export const agentAction = (action: Action): DispatchedAction | undefined => {
   switch (action.kind) {
-    case "write-contract":
-    case "revise-contract":
     case "implement":
     case "fix":
-    case "challenge":
     case "review":
       return action.kind
     case "start":

@@ -32,7 +32,7 @@ This run ends at $${usd(limits.budgetUsd)} of model spend or after ${Duration.fo
 
 ## Problems
 
-If the task or this environment looks broken but you can still do the work, such as a missing file, a denied command, or a tool failing for reasons unrelated to the unit, name what broke in problems and keep going. Never include a secret's value or a file's contents. Nobody reads problems during the run; they go to the operator afterwards.`
+If the task or this environment looks broken but you can still do the work, such as a missing file, a denied command, or a tool failing for reasons unrelated to the unit, name what broke in problems and keep going. Leave problems out when nothing is broken; a question the spec leaves open is not a problem. Never include a secret's value or a file's contents. Nobody reads problems during the run; they go to the operator afterwards.`
 
 const unitSection = ({ unit, spec, limits }: BriefInput) => `## Unit ${unit.id}: ${unit.title}
 
@@ -49,40 +49,32 @@ const contractSection = (contract: Contract | undefined) =>
 
 const list = (items: ReadonlyArray<string>) => items.map((item) => `- ${item}`).join("\n")
 
-export const contractBrief = (input: BriefInput, revise: { readonly previous: Contract | undefined; readonly findings: ReadonlyArray<string> } | undefined) => `You are writing the behavioral contract for one unit of a plan, before any code exists. Do not edit files.
-Return interpretation (what the unit must do, in one paragraph), keep (behaviors that must hold, each checkable), and reject (inputs or states that must be refused).
-Choose keep and reject cases that tell the intended condition apart from an overly broad substitute: a supported operation that must stay valid across an ordinary event (a retry, reconnect, reload, or restart), and a replaced, skipped, or unauthorized one that must be refused.
-${revise === undefined ? "" : `\nA challenge found these issues with the previous contract. Address each one.\n\n${list(revise.findings)}${contractSection(revise.previous)}\n`}
-${unitSection(input)}`
-
-export const challengeBrief = (input: BriefInput, contract: Contract | undefined) => `Challenge this behavioral contract before any code is written. Read the repository as needed; do not edit files.
-Return verdict "pass" with no findings if it is complete and correct for the spec, or "issues" with one finding per concrete problem.
-${contractSection(contract)}
-
-${unitSection(input)}`
-
 const FIX_REASON: Record<FixCause, string> = {
   review: "A review found these issues",
   ci: "CI failed with",
-  contract: "The contract changed after the code was written",
   checks: "The unit's verify commands failed when the runtime ran them"
 }
+
+// The contract records how the implementer read the spec, so the review can
+// tell a wrong reading from a wrong implementation.
+const CONTRACT_GUIDE = `There is no contract yet: return one in contract. interpretation: what the unit must do, in one paragraph, including how you resolved anything the spec leaves open. keep: behaviors that must hold, each checkable. reject: inputs or states that must be refused. Choose keep and reject cases that tell the intended condition apart from an overly broad substitute: a supported operation that must stay valid across an ordinary event (a retry, reconnect, reload, or restart), and a replaced, skipped, or unauthorized one that must be refused.`
 
 export type FixBrief = { readonly cause: FixCause; readonly findings: ReadonlyArray<string>; readonly round: number }
 
 export const implementBrief = (input: BriefInput, contract: Contract | undefined, fix: FixBrief | undefined) => `Implement this unit on the current branch (${input.branch}) and commit your work with git. Never push.
 Before editing, read the repository's instruction files that apply to the paths you change (CLAUDE.md, AGENTS.md, and nested or scoped ones) and follow them: they do not load on their own in this run.
 Change only paths matching the unit's writes globs. The runtime runs each verify command itself at your final commit, in a sandbox without network, so make them pass there.
-After you return, the runtime opens the PR and an independent reviewer checks the diff against the contract and the spec, so you need not run your own review or contract challenge. The jimmy plugin's skills are loaded if one helps.
+After you return, the runtime opens the PR and an independent reviewer checks the diff and your contract against the spec, so you need not run your own review or contract challenge. The jimmy plugin's skills are loaded if one helps.
 If something outside the code stops you, such as a dependency the sandbox cannot fetch, a missing file or credential, or a tool failing for reasons unrelated to your change, return blocked with the reason instead of working around it: the runtime then holds the unit for a human rather than retrying it.
-${contract === undefined ? "There is no contract yet: return one in contract (interpretation, keep, reject)." : "Return contract only if you had to revise it."}
+${contract === undefined ? CONTRACT_GUIDE : "Return contract only if you had to revise it."}
 Return scenarios: one entry per id in covers, status "covered" with evidence = indexes into the unit's verify list that exercise it, or "gap"; gaps: anything left undone; findings: ${fix === undefined ? "an empty list." : 'one entry per finding below, with disposition "fixed", "disproved", or "deferred" (with follow_up).'}
 ${fix === undefined ? "" : `\n${FIX_REASON[fix.cause]}:\n\n${list(fix.findings)}\n\nThis is fix round ${fix.round} of ${LIMITS.fixes}. If the problem remains after the last round, the unit is held for a human.\n`}${contractSection(contract)}
 
 ${unitSection(input)}`
 
 export const reviewBrief = (input: BriefInput, contract: Contract | undefined, range: string) => `Review the diff ${range} (run git diff ${range}) for correctness against the contract and the spec, and against the repository's instruction files (CLAUDE.md, AGENTS.md, and nested or scoped ones) for the changed paths. Do not edit files.
-Return verdict "pass" with no findings, or "issues" with one finding per concrete defect.
+The implementer wrote the contract as its reading of the spec. Check that reading too: a correct implementation of a wrong reading is a finding. A gap the spec leaves open is a finding only when the contract resolves it in a way the spec rules out or that breaks a real caller.
+Return verdict "pass" with no findings, or "issues" with one finding per concrete defect. Each finding goes to the implementer for at most ${LIMITS.fixes} fix rounds before a human looks.
 ${contractSection(contract)}
 
 ${unitSection(input)}`

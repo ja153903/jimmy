@@ -76,8 +76,6 @@ checks:
   - { kind: unit, run: "pnpm test", cwd: ".", exit: 0, result: "1 passed", tree: ${tree} }
 scenarios:
   - { id: S1, status: covered, evidence: [0] }
-challenge:
-  status: not_required
 review:
   tier: fast
   range: ${range}
@@ -125,7 +123,7 @@ describe("jimmy gate", () => {
     expect(result.out).toContain("PASS PR #7: P1 of demo@1")
     expect(result.out).toContain(`head: ${head}`)
     expect(result.out).toContain("Merge: auto.")
-    expect(result.out).toContain("Not observed: review and challenge results are agent-reported")
+    expect(result.out).toContain("Not observed: the review result is agent-reported here")
     expect(result.out).toContain("target.required_checks is empty")
     expect(result.status).toBe(0)
   })

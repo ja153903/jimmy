@@ -58,7 +58,7 @@ const unitOf = (id: string): Unit => {
   return unit
 }
 
-type Overrides = { unit?: string; checks?: string; scenarios?: string; review?: string; challenge?: string; plan?: string }
+type Overrides = { unit?: string; checks?: string; scenarios?: string; review?: string; plan?: string }
 
 const block = (overrides: Overrides = {}) => `version: 1
 plan: ${overrides.plan ?? "demo@2"}
@@ -72,8 +72,6 @@ checks:
 ${overrides.checks ?? `  - { kind: unit, run: "pnpm test", cwd: ".", exit: 0, result: "9 passed", tree: ${HEAD} }`}
 scenarios:
 ${overrides.scenarios ?? "  - { id: S1, status: covered, evidence: [0] }"}
-challenge:
-${overrides.challenge ?? "  status: not_required"}
 review:
 ${overrides.review ?? `  tier: fast
   range: ${BASE}..${HEAD}
@@ -191,7 +189,6 @@ describe("checkGate", () => {
       unit: "P2",
       scenarios: "  - { id: S2, status: covered, evidence: [0] }",
       checks: `  - { kind: live, run: "drive S2", cwd: ".", exit: 0, result: "ok", tree: ${HEAD} }`,
-      challenge: "  status: pass",
       review: `  tier: deep\n  range: ${BASE}..${HEAD}\n  mode: executed\n  verdict: pass\n  findings: []`
     }
     const changed = { ...observed, changedPaths: ["src/sync/replay/x.ts"] }
@@ -210,17 +207,16 @@ describe("checkGate", () => {
     expect(failures).toEqual([{ rule: 6, message: expect.stringContaining("P2 needs stricter review than P1") }])
   })
 
-  it("holds a risk unit with a fast review or no passing challenge, and no live check (R9)", () => {
+  it("holds a risk unit with a fast review, and no live check (R9)", () => {
     const p2 = {
       unit: "P2",
       scenarios: "  - { id: S2, status: covered, evidence: [0] }"
     }
     const changed = { ...observed, changedPaths: ["src/sync/replay/x.ts"] }
-    expect(rules(input({ attest: p2, observed: changed }))).toEqual([4, 5, 5])
+    expect(rules(input({ attest: p2, observed: changed }))).toEqual([4, 5])
     const strict = {
       ...p2,
       checks: `  - { kind: live, run: "drive S2", cwd: ".", exit: 0, result: "ok", tree: ${HEAD} }`,
-      challenge: "  status: pass",
       review: `  tier: deep\n  range: ${BASE}..${HEAD}\n  mode: executed\n  verdict: pass\n  findings: []`
     }
     expect(checkGate(input({ attest: strict, observed: changed }))).toEqual([])

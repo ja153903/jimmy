@@ -9,7 +9,7 @@ The agent that wants the merge cannot be the only source of its proof. Each fiel
 - **runtime** fields record what the runtime observed itself: SHAs, patch id, and which run reviewed. The runtime overwrites any agent value for them.
 - **agent** fields record judgment: the contract, check results, scenario coverage, findings, and gaps.
 
-The runtime launches the reviewer and challenger itself, so their identity and verdict come from runs it observed, not from the author's report.
+The runtime launches the reviewer itself, so its identity and verdict come from a run it observed, not from the author's report. The implementer writes the contract with its first implementation, and the review checks that contract against the spec as well as the code.
 
 ## Location
 
@@ -33,9 +33,6 @@ checks:
 scenarios:
   - { id: S1, status: covered, evidence: [1] }
   - { id: S2, status: gap, evidence: [] }
-challenge:
-  status: pass
-  run: chal-01JF...        # runtime
 review:
   tier: deep
   run: rev-01JF...         # runtime
@@ -61,8 +58,6 @@ gaps: [S2 conflict path not exercised live]
 | `contract` | agent | The [behavioral contract](verification.md#behavioral-contract): interpretation plus `keep` and `reject` cases. |
 | `checks[]` | agent | Each check run: `kind`, `run`, `cwd`, `exit`, one-line `result`, and the `tree` it ran on. |
 | `scenarios[]` | agent | Each scenario in the unit's `covers`: `status` (`covered` or `gap`) and `evidence` as indexes into `checks`. |
-| `challenge.status` | runtime | `pass`, `issues`, `not_required`, or `missing`. |
-| `challenge.run` | runtime | The challenger run id. |
 | `review.tier` | runtime | `fast` or `deep`. |
 | `review.run` | runtime | The reviewer run id. With several audit lanes, the lane at the unit's review tier. |
 | `review.range` | runtime | `base..head` the reviewer was shown. |
@@ -79,10 +74,10 @@ The runtime merges, or offers the merge to a human per the plan's [merge rule](p
 2. **Clean evidence.** Every check has `exit: 0` and `tree` equal to `head`. A dirty tree cannot be attested.
 3. **Coverage.** Every scenario in the unit's `covers` has status `covered` with at least one evidence index. A `gap` blocks auto-merge and goes to a human.
 4. **Live proof.** A unit with `interaction: true` has a passing `live` check.
-5. **Review.** `review.verdict` is `pass`, `review.range` ends at `head`, and no finding is `open`. A unit with non-empty `risk` also needs `challenge.status: pass` and `review.tier: deep`.
+5. **Review.** `review.verdict` is `pass`, `review.range` ends at `head`, and no finding is `open`. A unit with non-empty `risk` also needs `review.tier: deep`.
 6. **Plan match.** `plan` names the current plan revision, the plan passes every [validity](plan.md#validity) rule (so the spec file still matches `spec.sha256`), and the PR targets the plan's `target.base`. The diff touches only paths in the unit's `writes`, never the plan file or its spec, and no path another unit also writes when that unit has a `risk` entry or `interaction` the named unit lacks. That last check stops a PR from naming a laxer unit to dodge stricter rules.
 
-A new head invalidates the attestation, with one exception: when the new head's `patch_id` equals the patch id of `review.range`, as after a clean rebase, the review and challenge carry over. The checks and CI do not carry over and run again at the new head.
+A new head invalidates the attestation, with one exception: when the new head's `patch_id` equals the patch id of `review.range`, as after a clean rebase, the review carries over. The checks and CI do not carry over and run again at the new head.
 
 A `static` review never satisfies the live proof rule, and every report that cites it keeps the `static` label.
 
@@ -94,5 +89,5 @@ When the [runtime](../runtime) is available, `jimmy gate <pr> --plan <plan.yaml>
 
 It exits 0 when every rule holds and prints the runtime fields, 1 when any rule fails or the block is missing, duplicated, or malformed, and 2 when it cannot run: a usage error, an unreadable plan, an older git, or a failing `gh` or `git`. Any nonzero exit means hold.
 
-Until `jimmy run` launches the reviewer and challenger itself, it reads `review` and `challenge` from the block. It also trusts the plan file and cannot see another PR claiming the same unit. With an empty `required_checks`, it cannot tell a required check that never reported. It prints these limits on every run.
+`jimmy gate` run by hand reads `review` from the block; under `jimmy run`, the runtime wrote it from the review it launched. It also trusts the plan file and cannot see another PR claiming the same unit. With an empty `required_checks`, it cannot tell a required check that never reported. It prints these limits on every run.
 
