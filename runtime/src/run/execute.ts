@@ -4,7 +4,7 @@ import { ensurePullRequestCommits, mergeBase, patchId, viewPullRequest } from ".
 import { ciState, ciSummary } from "../gate/rules.ts"
 import { runGate } from "../gate/run.ts"
 import type { Contract, Sha } from "../gate/schema.ts"
-import { unitBranch } from "../plan/derive.ts"
+import { unitBranch, type ReviewTier } from "../plan/derive.ts"
 import type { Plan, Unit, UnitId } from "../plan/schema.ts"
 import { runText, runToExit } from "../process.ts"
 import {
@@ -27,6 +27,10 @@ import { runVerify } from "./verify.ts"
 // Executes one reconciler action and appends its outcome to the ledger. An
 // agent's failure is a ledger event; only the runtime's own infrastructure
 // (git, gh, the ledger file) fails the effect.
+
+// The reviewer agent pins no model, so each tier names one; otherwise a deep
+// review would run on whatever model the account defaults to.
+const TIER_MODEL: Record<ReviewTier, string> = { fast: "sonnet", deep: "opus" }
 
 export type RunContext = {
   readonly plan: Plan
@@ -181,7 +185,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           sha: yield* startSha,
           branch: undefined,
           agent: "jimmy:reviewer",
-          model: undefined,
+          model: TIER_MODEL.deep,
           readOnly: true,
           prompt: challengeBrief(brief, yield* latestContract),
           schema: VerdictOutput,
@@ -214,8 +218,10 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
               const decoded = decodeImplementation(unit, contract, output)
               if (Result.isFailure(decoded)) return decoded
               if (decoded.success.kind === "blocked") {
+                // The run also ends as failed, so the session is closed even
+                // if an operator later removes the blocked line to retry.
                 yield* emit({ ...meta(), type: "blocked", reason: `the implementer reported: ${decoded.success.reason}` })
-                return Result.succeed(undefined)
+                return Result.fail(`reported blocked: ${decoded.success.reason}`)
               }
               const implementation = decoded.success.implementation
               const candidate = unitRefs.candidate(session)
@@ -276,7 +282,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           sha: action.head,
           branch: undefined,
           agent: "jimmy:reviewer",
-          model: action.tier === "fast" ? "sonnet" : undefined,
+          model: TIER_MODEL[action.tier],
           readOnly: true,
           prompt: reviewBrief(brief, yield* latestContract, range),
           schema: VerdictOutput,

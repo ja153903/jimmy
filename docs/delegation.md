@@ -7,7 +7,7 @@ The lead supplies:
 - Goal and acceptance criteria, including the specific unresolved question.
 - Exclusive write ownership or a read-only scope, checkout path, relevant files and symbols, and a short summary of established facts. Summarize the parts of large shared documents (specs, syllabi, guides) the slice depends on instead of telling the delegate to read them whole.
 - Constraints and decisions already made, exact checks to run, and the task's remaining agent and review budget.
-- The `worker` role for writers and `reviewer` for read-only review, with the lens or the amount left to decide stated in the brief. Pick the model tier that can finish the slice without repeated repair: the faster tier for fully specified edits, the deeper one where the slice needs judgment.
+- The `worker` role for writers and `reviewer` for read-only review, with the lens or the amount left to decide stated in the brief. Pick the model tier that can finish the slice without repeated repair: the faster tier for fully specified edits, the deeper one where the slice needs judgment. Set it through the agent tool's model override, using the `[review]` `fast_model` and `deep_model` settings as the names for each tier; without an override the delegate inherits the parent's model, so disclose that.
 - No nested delegation by default. Read relevant leaf guidance only; do not restart Jimmy's routing or the parent's playbook.
 
 For code writers, include the exact scoped instruction paths, package boundaries, required check commands and working directories from the repository contract. Have each writer follow [Jimmy worker](worker.md), including resolving the [repository contract](repository-fit.md) again for its exact targets.

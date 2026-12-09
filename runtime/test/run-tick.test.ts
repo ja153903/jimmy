@@ -258,7 +258,8 @@ describe("jimmy run refuses what it did not do", () => {
     expect(tick().status).toBe(0)
     writeFileSync(join(dir, "mode"), "blocked")
     expect(tick().status).toBe(0)
-    expect(ledgerTypes().at(-1)).toBe("blocked")
+    // The blocked report also closes its session as a failed run.
+    expect(ledgerTypes().slice(-2)).toEqual(["blocked", "agent-failed"])
     expect(ledgerTypes().filter((type) => type === "implemented")).toEqual([])
     expect(tick().out).toMatch(/P1\s+blocked\s+the implementer reported: the sandbox cannot reach registry.npmjs.org/)
   })
@@ -306,7 +307,12 @@ describe("jimmy run, a unit with risk", () => {
     ])
     expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ result: "pass" })
     const reviewer = recorded().find((run) => run.args.at(-1)?.startsWith("Review") === true)
-    expect(reviewer?.args).not.toContain("--model")
+    // The reviewer agent pins no model, so the deep tier names one.
+    const challenger = recorded().find((run) => run.args.at(-1)?.startsWith("Challenge") === true)
+    for (const run of [reviewer, challenger]) {
+      if (run === undefined) throw new Error("missing deep-tier run")
+      expect(flagValue(run.args, "--model")).toBe("opus")
+    }
   })
 })
 

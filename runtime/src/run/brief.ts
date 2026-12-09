@@ -54,6 +54,7 @@ const FIX_REASON: Record<FixCause, string> = {
 }
 
 export const implementBrief = (input: BriefInput, contract: Contract | undefined, fix: { readonly cause: FixCause; readonly findings: ReadonlyArray<string> } | undefined) => `Implement this unit on the current branch (${input.branch}) and commit your work with git. Never push.
+Before editing, read the repository's instruction files that apply to the paths you change (CLAUDE.md, AGENTS.md, and nested or scoped ones) and follow them: they do not load on their own in this run.
 Change only paths matching the unit's writes globs. The runtime runs each verify command itself at your final commit, in a sandbox without network, so make them pass there.
 After you return, the runtime opens the PR and an independent reviewer checks the diff against the contract and the spec, so you need not run your own review or contract challenge. The jimmy plugin's skills are loaded if one helps.
 If something outside the code stops you, such as a dependency the sandbox cannot fetch, a missing file or credential, or a tool failing for reasons unrelated to your change, return blocked with the reason instead of working around it: the runtime then holds the unit for a human rather than retrying it.
@@ -63,7 +64,7 @@ ${fix === undefined ? "" : `\n${FIX_REASON[fix.cause]}:\n\n${list(fix.findings)}
 
 ${unitSection(input)}`
 
-export const reviewBrief = (input: BriefInput, contract: Contract | undefined, range: string) => `Review the diff ${range} (run git diff ${range}) for correctness against the contract and the spec. Do not edit files.
+export const reviewBrief = (input: BriefInput, contract: Contract | undefined, range: string) => `Review the diff ${range} (run git diff ${range}) for correctness against the contract and the spec, and against the repository's instruction files (CLAUDE.md, AGENTS.md, and nested or scoped ones) for the changed paths. Do not edit files.
 Return verdict "pass" with no findings, or "issues" with one finding per concrete defect.
 ${contractSection(contract)}
 
