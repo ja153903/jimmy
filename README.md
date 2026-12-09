@@ -6,7 +6,7 @@ A directory of coding skills shared by Claude Code and Codex. This repository is
 skills/       Skills and their references and assets
 agents/       Claude Code subagents the plugin ships
 docs/         Shared workflow guidance
-runtime/      Optional TypeScript runtime (Effect) that checks plans
+runtime/      Optional TypeScript runtime (Effect) that checks plans and runs them; see docs/runtime-guide.md
 verification/ Workflow fixtures for evaluating Jimmy
 ```
 

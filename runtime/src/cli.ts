@@ -68,10 +68,10 @@ const gatePullRequest = (number: number, planPath: string, mode: GateMode) =>
 const gate = Command.make(
   "gate",
   {
-    pr: Argument.Int("pr"),
-    plan: Flag.String("plan"),
-    stack: Flag.Boolean("stack").pipe(Flag.withDefault(false)),
-    ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false))
+    pr: Argument.Int("pr").pipe(Argument.withDescription("The PR number")),
+    plan: Flag.String("plan").pipe(Flag.withDescription("The plan.yaml the PR's unit belongs to")),
+    stack: Flag.Boolean("stack").pipe(Flag.withDefault(false), Flag.withDescription("Expect the PR to target its dependency's branch")),
+    ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false), Flag.withDescription("Let missing or unfinished CI pass; failed CI still holds"))
   },
   ({ pr, plan, stack, ciOptional }) => gatePullRequest(pr, plan, { stack, ciOptional })
 )
@@ -155,15 +155,15 @@ const runPlan = (planPath: string, options: RunOptions) =>
 const run = Command.make(
   "run",
   {
-    plan: Argument.String("plan"),
-    dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
-    once: Flag.Boolean("once").pipe(Flag.withDefault(false)),
-    pollSeconds: Flag.Int("poll-seconds").pipe(Flag.withDefault(60)),
-    allowDomains: Flag.String("allow-domain").pipe(Flag.atLeast(0)),
-    budgetUsd: Flag.Int("budget-usd").pipe(Flag.withDefault(5)),
-    runBudgetUsd: Flag.Int("run-budget-usd").pipe(Flag.withDefault(50)),
-    checkTimeoutSeconds: Flag.Int("check-timeout-seconds").pipe(Flag.withDefault(1200)),
-    ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false))
+    plan: Argument.String("plan").pipe(Argument.withDescription("The plan.yaml to run")),
+    dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false), Flag.withDescription("Print each unit's next action; start, push, and record nothing")),
+    once: Flag.Boolean("once").pipe(Flag.withDefault(false), Flag.withDescription("Run one tick and exit instead of looping")),
+    pollSeconds: Flag.Int("poll-seconds").pipe(Flag.withDefault(60), Flag.withDescription("Seconds between gate runs while a unit waits on CI")),
+    allowDomains: Flag.String("allow-domain").pipe(Flag.atLeast(0), Flag.withDescription("A host agents and verify commands may reach; repeat for several")),
+    budgetUsd: Flag.Int("budget-usd").pipe(Flag.withDefault(5), Flag.withDescription("Spend cap for each agent run, in whole dollars")),
+    runBudgetUsd: Flag.Int("run-budget-usd").pipe(Flag.withDefault(50), Flag.withDescription("Spend cap for the whole run at list price, in whole dollars")),
+    checkTimeoutSeconds: Flag.Int("check-timeout-seconds").pipe(Flag.withDefault(1200), Flag.withDescription("A verify command that runs longer fails")),
+    ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false), Flag.withDescription("Let missing or unfinished CI pass the gate; failed CI still holds"))
   },
   ({ plan, dryRun, once, pollSeconds, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional }) =>
     runPlan(plan, { dryRun, once, pollSeconds, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional })
@@ -172,9 +172,9 @@ const run = Command.make(
 const check = Command.make(
   "check",
   {
-    plan: Argument.String("plan"),
-    draft: Flag.Boolean("draft").pipe(Flag.withDefault(false)),
-    stack: Flag.Boolean("stack").pipe(Flag.withDefault(false))
+    plan: Argument.String("plan").pipe(Argument.withDescription("The plan.yaml to check")),
+    draft: Flag.Boolean("draft").pipe(Flag.withDefault(false), Flag.withDescription("Check a plan before approval, with its approval fields empty")),
+    stack: Flag.Boolean("stack").pipe(Flag.withDefault(false), Flag.withDescription("Also require one dependency per unit, as jimmy run does"))
   },
   ({ plan, draft, stack }) => checkPlan(plan, { draft, stack })
 )
