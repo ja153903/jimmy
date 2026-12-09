@@ -466,8 +466,9 @@ describe("jimmy run, looping", () => {
     // Interrupted mid-wait, it still released the lock.
     expect(existsSync(join(dir, "state", "jimmy", "demo", "lock"))).toBe(false)
     const gates = ledgerTypes().filter((type) => type === "gated").length
+    // Spaced 2s apart inside a 30s window: at most 30 / 2 + 1 gate runs.
     expect(gates).toBeGreaterThanOrEqual(2)
-    expect(gates).toBeLessThanOrEqual(12)
+    expect(gates).toBeLessThanOrEqual(16)
   })
 
   it("stops when no unit can act, without spinning", { timeout: 120_000 }, () => {
