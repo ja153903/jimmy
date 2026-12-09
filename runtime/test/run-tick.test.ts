@@ -106,7 +106,9 @@ if (group === "pr" && verb === "list") {
 let dir = ""
 let repo = ""
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim()
+// A fresh CI runner has no git identity, so every commit here names one.
+const GIT_IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" }
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: { ...process.env, ...GIT_IDENTITY } }).trim()
 
 const setup = (verify: string, risk = "[]", cwd = ".") => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "jimmy-tick-")))
@@ -139,10 +141,7 @@ const env = () => ({
   STUB_MODE: join(dir, "mode"),
   STUB_ORIGIN: join(dir, "origin.git"),
   GH_TOKEN: "secret-token",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com"
+  ...GIT_IDENTITY
 })
 
 const tick = (...flags: string[]) => {
