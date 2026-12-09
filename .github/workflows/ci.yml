@@ -10,13 +10,26 @@ permissions:
 
 jobs:
   runtime:
-    # The tick tests run Anthropic's sandbox runtime, which uses sandbox-exec on macOS.
-    runs-on: macos-latest
+    # The tick tests run Anthropic's sandbox runtime: sandbox-exec on macOS,
+    # bubblewrap on Linux. Hosted macOS arm64 runners are often out of capacity.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: runtime
     steps:
       - uses: actions/checkout@v4
+      - name: Sandbox dependencies (Linux)
+        if: runner.os == 'Linux'
+        # Ubuntu 24.04 strips capabilities from unprivileged user namespaces,
+        # which bubblewrap needs.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat ripgrep
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: pnpm/action-setup@v4
         with:
           version: 11.5.2
