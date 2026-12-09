@@ -1,7 +1,7 @@
 import { Duration, Effect, Result, Schema, SchemaIssue } from "effect"
 import { Contract, Finding, ScenarioEvidence } from "../gate/schema.ts"
 import { runToExit } from "../process.ts"
-import type { AgentRole } from "./ledger.ts"
+import type { AgentRole, ModelTokens } from "./ledger.ts"
 
 // Launching one `claude -p` run and decoding what it returns. Every agent runs
 // under Claude Code's sandbox: writes only inside its own clone, no network
@@ -31,6 +31,15 @@ export const ImplementationOutput = Schema.Struct({
 })
 export type ImplementationOutput = typeof ImplementationOutput.Type
 
+// Every agent may also return problems: something in the task or its
+// environment that looks broken but did not stop it. The runtime strips them
+// before the role's own decode and records them for the operator.
+const Problems = Schema.Struct({ problems: Schema.optionalKey(Schema.Array(Text)) })
+
+export type OutputSchema = Schema.Struct<Schema.Struct.Fields>
+
+const withProblems = (schema: OutputSchema) => Schema.Struct({ ...schema.fields, ...Problems.fields })
+
 export type AgentEnvironment = {
   readonly claude: string
   readonly pluginDir: string
@@ -44,6 +53,22 @@ export type AgentEnvironment = {
   readonly env: Readonly<Record<string, string>>
 }
 
+// What one claude run consumed, from its final JSON. Costs are list price
+// (claude's costBasis), not the bill; tokens are the measurement.
+export type Usage = {
+  readonly models: ReadonlyArray<ModelTokens>
+  readonly turns: number
+  readonly durationMs: number
+}
+
+export type AgentRun = {
+  // The run's structured output without problems, or why there is none.
+  readonly output: Result.Result<unknown, string>
+  readonly problems: ReadonlyArray<string>
+  // Undefined when claude printed no usage, as when it was stopped.
+  readonly usage: Usage | undefined
+}
+
 export type Launch = {
   readonly role: AgentRole
   readonly session: string
@@ -53,7 +78,9 @@ export type Launch = {
   readonly model: string | undefined
   readonly readOnly: boolean
   readonly prompt: string
-  readonly schema: Schema.Top
+  readonly schema: OutputSchema
+  // This launch's spend cap: the per-run cap or the run budget's share left.
+  readonly budgetUsd: number
 }
 
 const TOKEN_VARIABLES = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]
@@ -97,8 +124,8 @@ export const agentArgs = (environment: AgentEnvironment, launch: Launch): Readon
   "-p",
   "--session-id", launch.session,
   "--output-format", "json",
-  "--json-schema", outputSchema(launch.schema),
-  "--max-budget-usd", String(environment.budgetUsd),
+  "--json-schema", outputSchema(withProblems(launch.schema)),
+  "--max-budget-usd", launch.budgetUsd.toFixed(2),
   "--permission-mode", "auto",
   "--setting-sources", "",
   "--strict-mcp-config",
@@ -118,6 +145,71 @@ const Envelope = Schema.Struct({
 })
 const decodeEnvelope = Schema.decodeUnknownResult(Envelope)
 
+const Count = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))
+
+// Decoded apart from the envelope, so a change in claude's usage report loses
+// the measurement, never the run's result.
+const UsageReport = Schema.Struct({
+  num_turns: Count,
+  duration_ms: Count,
+  modelUsage: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      inputTokens: Count,
+      outputTokens: Count,
+      cacheReadInputTokens: Count,
+      cacheCreationInputTokens: Count,
+      thinkingTokens: Schema.optionalKey(Count),
+      costUSD: Schema.Number
+    })
+  )
+})
+const decodeUsageReport = Schema.decodeUnknownResult(UsageReport)
+
+const toUsage = (json: unknown): Usage | undefined => {
+  const report = decodeUsageReport(json)
+  if (Result.isFailure(report)) return undefined
+  const models = Object.entries(report.success.modelUsage).map(([model, used]) => ({
+    model,
+    input: used.inputTokens,
+    output: used.outputTokens,
+    cacheRead: used.cacheReadInputTokens,
+    cacheWrite: used.cacheCreationInputTokens,
+    thinking: used.thinkingTokens ?? 0,
+    costUsd: used.costUSD
+  }))
+  return { models, turns: report.success.num_turns, durationMs: report.success.duration_ms }
+}
+
+const decodeProblems = Schema.decodeUnknownResult(Problems)
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+// Splits problems off the structured output; the rest goes to the role's decode.
+const splitProblems = (output: unknown): { readonly output: Result.Result<unknown, string>; readonly problems: ReadonlyArray<string> } => {
+  const problems = decodeProblems(output)
+  if (Result.isFailure(problems)) {
+    return { output: Result.fail(`problems does not match its schema: ${SchemaIssue.makeFormatterDefault()(problems.failure.issue)}`), problems: [] }
+  }
+  const rest = isRecord(output) ? Object.fromEntries(Object.entries(output).filter(([key]) => key !== "problems")) : output
+  return { output: Result.succeed(rest), problems: problems.success.problems ?? [] }
+}
+
+const failed = (reason: string, usage: Usage | undefined = undefined): AgentRun => ({ output: Result.fail(reason), problems: [], usage })
+
+const toAgentRun = (finished: { readonly exitCode: number; readonly stdout: Buffer; readonly stderr: string }): AgentRun => {
+  const json = parseJson(new TextDecoder().decode(finished.stdout))
+  if (Result.isFailure(json)) return failed(`claude exit ${finished.exitCode} without JSON output: ${finished.stderr.trim().slice(0, 300)}`)
+  const usage = toUsage(json.success)
+  const envelope = decodeEnvelope(json.success)
+  if (Result.isFailure(envelope)) return failed(`claude printed an unexpected result: ${SchemaIssue.makeFormatterDefault()(envelope.failure.issue)}`, usage)
+  const { is_error, subtype, structured_output } = envelope.success
+  if (is_error || subtype !== "success") return failed(`claude ended with ${subtype}${is_error ? " (error)" : ""}`, usage)
+  if (structured_output === undefined) return failed("claude returned no structured output", usage)
+  return { ...splitProblems(structured_output), usage }
+}
+
 const parseJson = (text: string): Result.Result<unknown, string> => {
   try {
     return Result.succeed(JSON.parse(text))
@@ -126,27 +218,16 @@ const parseJson = (text: string): Result.Result<unknown, string> => {
   }
 }
 
-// The run's structured output, or why there is none. Never fails: an agent
+// What the run returned, or why it returned nothing. Never fails: an agent
 // that cannot be launched or answers badly is a ledger event, not a crash.
 export const launchAgent = (environment: AgentEnvironment, launch: Launch) =>
   runToExit(environment.claude, agentArgs(environment, launch), { cwd: launch.cwd, env: environment.env }).pipe(
-    Effect.map((finished): Result.Result<unknown, string> => {
-      const json = parseJson(new TextDecoder().decode(finished.stdout))
-      if (Result.isFailure(json)) {
-        return Result.fail(`claude exit ${finished.exitCode} without JSON output: ${finished.stderr.trim().slice(0, 300)}`)
-      }
-      const envelope = decodeEnvelope(json.success)
-      if (Result.isFailure(envelope)) return Result.fail(`claude printed an unexpected result: ${SchemaIssue.makeFormatterDefault()(envelope.failure.issue)}`)
-      const { is_error, subtype, structured_output } = envelope.success
-      if (is_error || subtype !== "success") return Result.fail(`claude ended with ${subtype}${is_error ? " (error)" : ""}`)
-      if (structured_output === undefined) return Result.fail("claude returned no structured output")
-      return Result.succeed(structured_output)
-    }),
-    Effect.catchTag("ProcessFailed", (error) => Effect.succeed(Result.fail(`claude could not run: ${error.reason}`))),
+    Effect.map(toAgentRun),
+    Effect.catchTag("ProcessFailed", (error) => Effect.succeed(failed(`claude could not run: ${error.reason}`))),
     // Interrupting the run kills the process.
     Effect.timeoutOrElse({
       duration: environment.agentTimeout,
-      orElse: () => Effect.succeed(Result.fail(`claude did not finish within ${Duration.format(environment.agentTimeout)}`))
+      orElse: () => Effect.succeed(failed(`claude did not finish within ${Duration.format(environment.agentTimeout)}`))
     })
   )
 

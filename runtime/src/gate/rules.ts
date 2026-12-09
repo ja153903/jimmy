@@ -62,7 +62,9 @@ export type Observed = {
 }
 
 // Stack mode: a unit's PR targets its dependency's branch, not the plan's base.
-export type GateMode = { readonly stack: boolean }
+// ciOptional: the operator lets CI that is absent, unfinished, or missing a
+// required check pass rule 1. CI that failed still holds.
+export type GateMode = { readonly stack: boolean; readonly ciOptional: boolean }
 
 export type GateInput = {
   readonly mode: GateMode
@@ -130,15 +132,18 @@ export const ciState = (entries: ReadonlyArray<CiEntry>, required: ReadonlyArray
 
 const fail = (rule: GateRule, message: string): GateFailure => ({ rule, message })
 
-const checkLiveHead = (pullRequest: PullRequestState): ReadonlyArray<GateFailure> => {
+const checkLiveHead = (pullRequest: PullRequestState, ciOptional: boolean): ReadonlyArray<GateFailure> => {
   const ci = pullRequest.ci
+  const unfinished = [
+    ...(ci.kind === "none" ? [fail(1, "no CI reported at head")] : []),
+    ...(ci.kind === "not-green" && ci.pending.length > 0 ? [fail(1, `CI has not finished at head: ${ci.pending.join(", ")}`)] : []),
+    ...(ci.kind === "not-green" ? ci.missing.map((name) => fail(1, `required check ${name} did not report at head`)) : [])
+  ]
   return [
     ...(pullRequest.state === "OPEN" ? [] : [fail(1, `the PR is ${pullRequest.state.toLowerCase()}, not open`)]),
     ...(pullRequest.isDraft ? [fail(1, "the PR is a draft")] : []),
-    ...(ci.kind === "none" ? [fail(1, "no CI reported at head")] : []),
     ...(ci.kind === "not-green" && ci.failed.length > 0 ? [fail(1, `CI failed at head: ${ci.failed.join(", ")}`)] : []),
-    ...(ci.kind === "not-green" && ci.pending.length > 0 ? [fail(1, `CI has not finished at head: ${ci.pending.join(", ")}`)] : []),
-    ...(ci.kind === "not-green" ? ci.missing.map((name) => fail(1, `required check ${name} did not report at head`)) : [])
+    ...(ciOptional ? [] : unfinished)
   ]
 }
 
@@ -195,7 +200,7 @@ const checkReviewedDiff = ({ attestation, observed }: GateInput): ReadonlyArray<
 
 const checkReview = (input: GateInput): ReadonlyArray<GateFailure> => {
   const { unit, attestation } = input
-  const { review, challenge } = attestation
+  const { review } = attestation
   const deep = reviewTier(unit) === "deep"
   return [
     ...(review.verdict === "pass" ? [] : [fail(5, `review verdict is ${review.verdict}`)]),
@@ -203,8 +208,7 @@ const checkReview = (input: GateInput): ReadonlyArray<GateFailure> => {
     ...review.findings
       .filter((finding) => finding.disposition === "open")
       .map((finding) => fail(5, `finding is open: ${finding.summary}`)),
-    ...(deep && review.tier !== "deep" ? [fail(5, `${unit.id} has risk, so it needs a deep review, not ${review.tier}`)] : []),
-    ...(deep && challenge.status !== "pass" ? [fail(5, `${unit.id} has risk, so it needs challenge pass, not ${challenge.status}`)] : [])
+    ...(deep && review.tier !== "deep" ? [fail(5, `${unit.id} has risk, so it needs a deep review, not ${review.tier}`)] : [])
   ]
 }
 
@@ -238,7 +242,7 @@ const checkPlanMatch = ({ mode, plan, spec, unit, attestation, pullRequest, obse
 }
 
 export const checkGate = (input: GateInput): ReadonlyArray<GateFailure> => [
-  ...checkLiveHead(input.pullRequest),
+  ...checkLiveHead(input.pullRequest, input.mode.ciOptional),
   ...checkCleanEvidence(input),
   ...checkCoverage(input),
   ...checkLiveProof(input),
@@ -252,5 +256,6 @@ export const checkUnusableAttestation = (
   problems: ReadonlyArray<string>
 ): ReadonlyArray<GateFailure> => [
   ...problems.map((problem) => fail("attestation", problem)),
-  ...checkLiveHead(pullRequest)
+  // The attestation already holds the PR, so CI strictness changes nothing.
+  ...checkLiveHead(pullRequest, false)
 ]

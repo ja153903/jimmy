@@ -90,7 +90,7 @@ The runtime derives these from the plan. Neither the plan nor a playbook sets th
 | Property | Rule |
 | --- | --- |
 | Parallel or stacked | Units with no dependency path between them run in parallel off `target.base`. A unit with unmerged dependencies waits for them to merge, or, when the execution playbook stacks, stacks on the branch of its one dependency. A stacking playbook refuses a unit with more than one dependency. |
-| Review tier | Empty `risk`: one fast-tier reviewer. Non-empty `risk`: [contract challenge](review.md#contract-challenge) before the first edit, then a deep-tier reviewer. |
+| Review tier | Empty `risk`: one fast-tier reviewer. Non-empty `risk`: one deep-tier reviewer, which also checks the implementer's contract against the spec. `jimmy run` runs no separate contract challenge: in its first smoke run, two challenges of a small unit's contract cost more than the whole neighbouring unit and blocked it on spec gaps before any code existed. |
 | Live verification | Required only when `interaction` is true. |
 | Merge | `auto` when `risk` is empty and `interaction` is false. Otherwise the operator approves that unit's merge by name; a blanket grant or an agent's countersign does not count. |
 

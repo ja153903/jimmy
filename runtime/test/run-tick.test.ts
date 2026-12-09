@@ -65,7 +65,9 @@ if (mode === "garbage") {
 } else {
   output = { verdict: "pass", findings: [] }
 }
-process.stdout.write(JSON.stringify({ is_error: false, subtype: "success", session_id: session, structured_output: output }))
+if (mode === "problems") output = { ...output, problems: ["git config --global was denied"] }
+const modelUsage = { "claude-opus-5-5": { inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 3000, cacheCreationInputTokens: 400, thinkingTokens: 5, costUSD: 0.25 } }
+process.stdout.write(JSON.stringify({ is_error: false, subtype: "success", session_id: session, num_turns: 2, duration_ms: 1500, modelUsage, structured_output: output }))
 `
 
 const GH_STUB = `#!/usr/bin/env node
@@ -92,7 +94,9 @@ if (group === "pr" && verb === "list") {
   save()
 } else if (group === "pr" && verb === "view") {
   const pr = state.prs.find((candidate) => candidate.number === Number(args[2]))
-  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
+  const stubMode = existsSync(process.env.STUB_MODE) ? readFileSync(process.env.STUB_MODE, "utf8").trim() : ""
+  const noCi = stubMode === "no-ci"
+  process.stdout.write(JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: stubMode === "stale-view" ? "a".repeat(40) : sha("refs/heads/" + pr.head), baseRefName: pr.base, baseRefOid: sha("refs/heads/" + pr.base), body: pr.body, statusCheckRollup: noCi ? [] : [{ __typename: "CheckRun", name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-12-07T18:00:00Z" }] }))
 } else {
   process.stderr.write("gh stub: unexpected " + args.join(" ") + "\\n")
   process.exit(1)
@@ -102,7 +106,9 @@ if (group === "pr" && verb === "list") {
 let dir = ""
 let repo = ""
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim()
+// A fresh CI runner has no git identity, so every commit here names one.
+const GIT_IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" }
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: { ...process.env, ...GIT_IDENTITY } }).trim()
 
 const setup = (verify: string, risk = "[]", cwd = ".") => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "jimmy-tick-")))
@@ -135,14 +141,12 @@ const env = () => ({
   STUB_MODE: join(dir, "mode"),
   STUB_ORIGIN: join(dir, "origin.git"),
   GH_TOKEN: "secret-token",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com"
+  ...GIT_IDENTITY
 })
 
 const tick = (...flags: string[]) => {
-  const result = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", ...flags], { cwd: repo, encoding: "utf8", env: env() })
+  const args = flags.includes("--dry-run") || flags.includes("--loop") ? flags.filter((flag) => flag !== "--loop") : ["--once", ...flags]
+  const result = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", ...args], { cwd: repo, encoding: "utf8", env: env() })
   return { status: result.status, out: `${result.stdout}${result.stderr}` }
 }
 
@@ -172,12 +176,14 @@ describe("jimmy run, one tick at a time", () => {
     expect(ledgerTypes()).toEqual([
       "started",
       "dispatched",
+      "usage",
       "contract",
       "implemented",
       "checked",
       "pushed",
       "pr",
       "dispatched",
+      "usage",
       "review",
       "attested",
       "gated"
@@ -185,6 +191,10 @@ describe("jimmy run, one tick at a time", () => {
     const last = tick()
     expect(last.out).toMatch(/P1\s+verified/)
     expect(last.out).toContain("Done")
+    // Tokens by stage, from each run's modelUsage; spend at list price.
+    expect(last.out).toContain("Spent $0.50 of the $50 run budget at list price.")
+    expect(last.out).toContain("P1 implement: 1 run, in 10, out 20, thinking 5, cache read 3.0k, cache write 400")
+    expect(last.out).toContain("P1 review: 1 run,")
 
     const ledger = readFileSync(join(repo, "plan", "ledger.jsonl"), "utf8")
     const head = git(join(dir, "origin.git"), "rev-parse", "refs/heads/jimmy/demo/P1")
@@ -219,7 +229,10 @@ describe("jimmy run, one tick at a time", () => {
       expect(settings.sandbox.filesystem.denyRead).toContain(join(repo, "plan", "ledger.jsonl"))
     }
     expect(implementer.args).not.toContain("--agent")
-    expect(implementer.args.at(-1)).toContain("This run ends at $5 of model spend or after 1h")
+    expect(implementer.args.at(-1)).toContain("This run ends at $5 of model spend or after 1h (at 20")
+    expect(implementer.args.at(-1)).toContain("The plan's whole run has $50 left of its $50 budget")
+    expect(flagValue(implementer.args, "--max-budget-usd")).toBe("5.00")
+    expect(flagValue(implementer.args, "--json-schema")).toContain('"problems"')
     expect(implementer.args).not.toContain("Edit")
     expect(reviewer.args).toContain("Edit")
     expect(flagValue(reviewer.args, "--model")).toBe("sonnet")
@@ -233,7 +246,10 @@ describe("jimmy run verify", () => {
     for (let index = 0; index < 3; index += 1) expect(tick().status).toBe(0)
     const ledger = readFileSync(join(repo, "plan", "ledger.jsonl"), "utf8")
     expect(ledger).toContain('"outcome":"failed"')
-    expect(tick().out).toMatch(/P1\s+next\s+implementer fixes failing verify commands/)
+    expect(tick().out).toMatch(/P1\s+next\s+implementer fixes failing verify commands \(round 1\)/)
+    expect(tick().status).toBe(0)
+    const fixer = recorded().find((run) => run.args.at(-1)?.includes("The unit's verify commands failed") === true)
+    expect(fixer?.args.at(-1)).toContain("This is fix round 1 of 2.")
   })
 })
 
@@ -272,6 +288,19 @@ describe("jimmy run refuses what it did not do", () => {
     expect(ledgerText()).toContain("moved outside the runtime")
   })
 
+  it("records no gate result when the forge shows the PR at another head (review)", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 7; index += 1) expect(tick().status).toBe(0)
+    expect(ledgerTypes().at(-1)).toBe("attested")
+    writeFileSync(join(dir, "mode"), "stale-view")
+    const lagging = tick()
+    expect(lagging.status).toBe(2)
+    expect(lagging.out).toContain(`the forge shows PR #1 at ${"a".repeat(40)}`)
+    expect(ledgerTypes().at(-1)).toBe("attested")
+    rmSync(join(dir, "mode"))
+    expect(tick().status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "gated", result: "pass" })
+  })
+
   it("blocks when the PR's attestation block is not the one the runtime wrote (R5, F6)", { timeout: 120_000 }, () => {
     for (let index = 0; index < 7; index += 1) expect(tick().status).toBe(0)
     const state = JSON.parse(readFileSync(join(dir, "gh.json"), "utf8"))
@@ -287,32 +316,17 @@ describe("jimmy run refuses what it did not do", () => {
 describe("jimmy run, a unit with risk", () => {
   beforeEach(() => setup("test -f src/a/x.txt", "[retries]"))
 
-  it("writes and challenges a contract before implementing, then gets a deep review (R6)", { timeout: 180_000 }, () => {
-    for (let index = 0; index < 10; index += 1) expect(tick().status).toBe(0)
-    expect(ledgerTypes()).toEqual([
-      "started",
-      "dispatched",
-      "contract",
-      "dispatched",
-      "challenge",
-      "dispatched",
-      "implemented",
-      "checked",
-      "pushed",
-      "pr",
-      "dispatched",
-      "review",
-      "attested",
-      "gated"
-    ])
+  it("implements a risk unit with its own contract, then gets a deep review (R6)", { timeout: 180_000 }, () => {
+    for (let index = 0; index < 8; index += 1) expect(tick().status).toBe(0)
+    expect(ledgerTypes()).toEqual(["started", "dispatched", "usage", "contract", "implemented", "checked", "pushed", "pr", "dispatched", "usage", "review", "attested", "gated"])
     expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ result: "pass" })
+    const implementer = recorded().find((run) => run.args.at(-1)?.startsWith("Implement") === true)
+    expect(implementer?.args.at(-1)).toContain("There is no contract yet: return one in contract.")
     const reviewer = recorded().find((run) => run.args.at(-1)?.startsWith("Review") === true)
-    // The reviewer agent pins no model, so the deep tier names one.
-    const challenger = recorded().find((run) => run.args.at(-1)?.startsWith("Challenge") === true)
-    for (const run of [reviewer, challenger]) {
-      if (run === undefined) throw new Error("missing deep-tier run")
-      expect(flagValue(run.args, "--model")).toBe("opus")
-    }
+    // The reviewer agent pins no model, so the deep tier names one, and it checks the implementer's reading of the spec.
+    expect(flagValue(reviewer?.args ?? [], "--model")).toBe("opus")
+    expect(reviewer?.args.at(-1)).toContain("a correct implementation of a wrong reading is a finding")
+    expect(recorded().filter((run) => run.args.at(-1)?.startsWith("Challenge") === true)).toEqual([])
   })
 })
 
@@ -340,5 +354,127 @@ describe("jimmy run settles every action", () => {
     expect(failed.out).toContain("P1 implement")
     expect(ledgerTypes().at(-1)).toBe("agent-failed")
     expect(tick("--dry-run").out).toMatch(/P1\s+next\s+implement/)
+  })
+})
+
+describe("jimmy run --ci-optional", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("verifies a unit whose PR has no CI only when the operator makes CI optional", { timeout: 120_000 }, () => {
+    writeFileSync(join(dir, "mode"), "no-ci")
+    for (let index = 0; index < 8; index += 1) expect(tick().status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "gated", result: "hold", ci: "none" })
+    expect(tick("--ci-optional").status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "gated", result: "pass", ci: "none" })
+    expect(tick("--dry-run").out).toMatch(/P1\s+verified/)
+  })
+})
+
+describe("jimmy run budgets and problem reports", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("caps a launch at what the run budget has left, and keeps running the runtime's own steps once it is spent", { timeout: 120_000 }, () => {
+    expect(tick("--run-budget-usd", "3").status).toBe(0)
+    expect(tick("--run-budget-usd", "3").status).toBe(0)
+    const [implementer] = recorded()
+    expect(flagValue(implementer?.args ?? [], "--max-budget-usd")).toBe("3.00")
+    expect(implementer?.args.at(-1)).toContain("This run ends at $3 of model spend")
+    // The implementation recorded $0.25, so a $0.25 run budget is spent.
+    expect(tick("--run-budget-usd", "0").out).toMatch(/P1\s+next\s+run the verify commands/)
+    // No lock or pending lock file is left behind.
+    expect(readdirSync(join(dir, "state", "jimmy", "demo")).filter((name) => name.startsWith("lock"))).toEqual([])
+  })
+
+  it("records problems an agent reports and still takes its result", { timeout: 120_000 }, () => {
+    expect(tick().status).toBe(0)
+    writeFileSync(join(dir, "mode"), "problems")
+    const output = tick()
+    expect(output.status, output.out).toBe(0)
+    expect(ledgerTypes().slice(-4)).toEqual(["usage", "problems", "contract", "implemented"])
+    expect(output.out).toContain("Agents reported problems:\n  P1 implementer: git config --global was denied")
+  })
+})
+
+describe("jimmy run crash recovery", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  const appendLedger = (event: Record<string, unknown>) =>
+    writeFileSync(join(repo, "plan", "ledger.jsonl"), `${ledgerText()}${JSON.stringify({ unit: "P1", revision: 1, at: "2026-12-07T18:00:00Z", ...event })}\n`)
+
+  it("fails a run an earlier process left without an outcome, then carries on", { timeout: 120_000 }, () => {
+    expect(tick().status).toBe(0)
+    appendLedger({ type: "dispatched", role: "implementer", action: "implement", session: "lost" })
+    expect(tick("--dry-run").out).toMatch(/P1\s+running\s+implementer session lost/)
+    expect(tick().status).toBe(0)
+    expect(ledgerText()).toContain('"type":"abandoned","unit":"P1","revision":1')
+    expect(ledgerTypes().slice(-6)).toEqual(["dispatched", "abandoned", "dispatched", "usage", "contract", "implemented"])
+    // The lost run spent nothing anyone measured, so it counts at the cap.
+    expect(tick("--dry-run").out).toContain("Spent $5.25 of the $50 run budget at list price; 1 run recorded no usage and count at $5 each.")
+  })
+
+  it("records a push that landed before the runtime could record it", { timeout: 120_000 }, () => {
+    for (let index = 0; index < 3; index += 1) expect(tick().status).toBe(0)
+    const implemented = ledgerText().trim().split("\n").map((line) => JSON.parse(line)).find((event) => event.type === "implemented")
+    git(repo, "push", "-q", "origin", `refs/jimmy/demo/P1/h/${implemented.head}:refs/heads/jimmy/demo/P1`)
+    expect(tick().status).toBe(0)
+    expect(JSON.parse(ledgerText().trim().split("\n").at(-1) ?? "{}")).toMatchObject({ type: "pushed", head: implemented.head })
+  })
+
+  it("refuses to run beside a live runtime and takes over a lock its owner left behind", { timeout: 120_000 }, () => {
+    const lock = join(dir, "state", "jimmy", "demo", "lock")
+    mkdirSync(join(dir, "state", "jimmy", "demo"), { recursive: true })
+    writeFileSync(lock, String(process.pid))
+    const refused = tick()
+    expect(refused.status).toBe(2)
+    expect(refused.out).toContain(`another jimmy run (pid ${process.pid}) holds ${lock}`)
+    expect(existsSync(join(repo, "plan", "ledger.jsonl"))).toBe(false)
+    // A pid no process has: the lock is stale.
+    writeFileSync(lock, "2147483646")
+    expect(tick().status).toBe(0)
+    expect(ledgerTypes()).toEqual(["started"])
+    expect(existsSync(lock)).toBe(false)
+  })
+})
+
+describe("jimmy run, looping", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("runs ticks until the unit is verified, in one invocation", { timeout: 120_000 }, () => {
+    const output = tick("--loop", "--poll-seconds", "0")
+    expect(output.status, output.out).toBe(0)
+    expect(output.out).toContain("tick 1: P1 start jimmy/demo/P1 from main")
+    expect(output.out).toMatch(/P1\s+verified/)
+    expect(output.out).toContain("Stopped: every unit is verified or blocked.")
+    expect(ledgerTypes().at(-1)).toBe("gated")
+    expect(existsSync(join(dir, "state", "jimmy", "demo", "lock"))).toBe(false)
+  })
+
+  it("waits on CI between gate runs, then stops once the unit is blocked", { timeout: 240_000 }, () => {
+    // --poll-seconds 0 keeps the test fast; the reconciler tests cover the spacing.
+    writeFileSync(join(dir, "mode"), "no-ci")
+    const output = tick("--loop", "--poll-seconds", "0")
+    expect(output.status, output.out).toBe(0)
+    expect(ledgerTypes().filter((type) => type === "gated")).toHaveLength(30)
+    expect(output.out).toMatch(/P1\s+blocked\s+CI did not pass after 30 gate runs/)
+  })
+
+  it("sleeps until the next gate run is due instead of gating again at once", { timeout: 120_000 }, () => {
+    writeFileSync(join(dir, "mode"), "no-ci")
+    const output = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", "--poll-seconds", "2"], { cwd: repo, encoding: "utf8", env: env(), timeout: 30_000 })
+    // Still waiting on CI when the timeout stops it: a few gate runs, spaced out, not 30.
+    expect(output.status).toBe(130)
+    // Interrupted mid-wait, it still released the lock.
+    expect(existsSync(join(dir, "state", "jimmy", "demo", "lock"))).toBe(false)
+    const gates = ledgerTypes().filter((type) => type === "gated").length
+    // Spaced 2s apart inside a 30s window: at most 30 / 2 + 1 gate runs.
+    expect(gates).toBeGreaterThanOrEqual(2)
+    expect(gates).toBeLessThanOrEqual(16)
+  })
+
+  it("stops when no unit can act, without spinning", { timeout: 120_000 }, () => {
+    const output = tick("--loop", "--poll-seconds", "0", "--run-budget-usd", "0")
+    expect(output.status, output.out).toBe(0)
+    expect(output.out).toContain("Stopped: no unit can act; the rest are waiting.")
+    expect(ledgerTypes()).toEqual(["started"])
   })
 })

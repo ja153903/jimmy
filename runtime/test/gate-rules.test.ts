@@ -58,7 +58,7 @@ const unitOf = (id: string): Unit => {
   return unit
 }
 
-type Overrides = { unit?: string; checks?: string; scenarios?: string; review?: string; challenge?: string; plan?: string }
+type Overrides = { unit?: string; checks?: string; scenarios?: string; review?: string; plan?: string }
 
 const block = (overrides: Overrides = {}) => `version: 1
 plan: ${overrides.plan ?? "demo@2"}
@@ -72,8 +72,6 @@ checks:
 ${overrides.checks ?? `  - { kind: unit, run: "pnpm test", cwd: ".", exit: 0, result: "9 passed", tree: ${HEAD} }`}
 scenarios:
 ${overrides.scenarios ?? "  - { id: S1, status: covered, evidence: [0] }"}
-challenge:
-${overrides.challenge ?? "  status: not_required"}
 review:
 ${overrides.review ?? `  tier: fast
   range: ${BASE}..${HEAD}
@@ -101,7 +99,7 @@ const observed: Observed = {
 }
 
 const input = (overrides: Partial<GateInput> & { attest?: Overrides } = {}): GateInput => ({
-  mode: { stack: false },
+  mode: { stack: false, ciOptional: false },
   plan,
   spec,
   unit: unitOf(overrides.attest?.unit ?? "P1"),
@@ -153,6 +151,22 @@ describe("checkGate", () => {
     expect(rules(input({ pullRequest }))).toEqual([1])
   })
 
+  it.each<[string, PullRequestState]>([
+    ["pending CI", { ...green, ci: { kind: "not-green", failed: [], pending: ["test"], missing: [] } }],
+    ["absent CI", { ...green, ci: { kind: "none" } }],
+    ["a missing required check", { ...green, ci: { kind: "not-green", failed: [], pending: [], missing: ["ci / test"] } }]
+  ])("passes %s when CI is optional", (_, pullRequest) => {
+    expect(checkGate(input({ mode: { stack: false, ciOptional: true }, pullRequest }))).toEqual([])
+  })
+
+  it("still holds failed CI, a draft, or a closed PR when CI is optional", () => {
+    const optional = { stack: false, ciOptional: true }
+    const failed: PullRequestState = { ...green, ci: { kind: "not-green", failed: ["ci / test"], pending: ["lint"], missing: ["ci / e2e"] } }
+    expect(checkGate(input({ mode: optional, pullRequest: failed }))).toEqual([{ rule: 1, message: "CI failed at head: ci / test" }])
+    expect(rules(input({ mode: optional, pullRequest: { ...green, isDraft: true } }))).toEqual([1])
+    expect(rules(input({ mode: optional, pullRequest: { ...green, state: "CLOSED" } }))).toEqual([1])
+  })
+
   it("holds when the spec changed after approval (R4)", () => {
     expect(rules(input({ spec: { kind: "read", sha256: "e".repeat(64) } }))).toEqual([6])
   })
@@ -175,14 +189,13 @@ describe("checkGate", () => {
       unit: "P2",
       scenarios: "  - { id: S2, status: covered, evidence: [0] }",
       checks: `  - { kind: live, run: "drive S2", cwd: ".", exit: 0, result: "ok", tree: ${HEAD} }`,
-      challenge: "  status: pass",
       review: `  tier: deep\n  range: ${BASE}..${HEAD}\n  mode: executed\n  verdict: pass\n  findings: []`
     }
     const changed = { ...observed, changedPaths: ["src/sync/replay/x.ts"] }
     const stacked = { ...green, baseRefName: "jimmy/demo/P1" }
-    expect(checkGate(input({ mode: { stack: true }, attest: p2, observed: changed, pullRequest: stacked }))).toEqual([])
-    expect(rules(input({ mode: { stack: false }, attest: p2, observed: changed, pullRequest: stacked }))).toEqual([6])
-    expect(rules(input({ mode: { stack: true }, attest: p2, observed: changed }))).toEqual([6])
+    expect(checkGate(input({ mode: { stack: true, ciOptional: false }, attest: p2, observed: changed, pullRequest: stacked }))).toEqual([])
+    expect(rules(input({ mode: { stack: false, ciOptional: false }, attest: p2, observed: changed, pullRequest: stacked }))).toEqual([6])
+    expect(rules(input({ mode: { stack: true, ciOptional: false }, attest: p2, observed: changed }))).toEqual([6])
   })
 
   it("holds a PR that edits the plan or its spec", () => {
@@ -194,17 +207,16 @@ describe("checkGate", () => {
     expect(failures).toEqual([{ rule: 6, message: expect.stringContaining("P2 needs stricter review than P1") }])
   })
 
-  it("holds a risk unit with a fast review or no passing challenge, and no live check (R9)", () => {
+  it("holds a risk unit with a fast review, and no live check (R9)", () => {
     const p2 = {
       unit: "P2",
       scenarios: "  - { id: S2, status: covered, evidence: [0] }"
     }
     const changed = { ...observed, changedPaths: ["src/sync/replay/x.ts"] }
-    expect(rules(input({ attest: p2, observed: changed }))).toEqual([4, 5, 5])
+    expect(rules(input({ attest: p2, observed: changed }))).toEqual([4, 5])
     const strict = {
       ...p2,
       checks: `  - { kind: live, run: "drive S2", cwd: ".", exit: 0, result: "ok", tree: ${HEAD} }`,
-      challenge: "  status: pass",
       review: `  tier: deep\n  range: ${BASE}..${HEAD}\n  mode: executed\n  verdict: pass\n  findings: []`
     }
     expect(checkGate(input({ attest: strict, observed: changed }))).toEqual([])

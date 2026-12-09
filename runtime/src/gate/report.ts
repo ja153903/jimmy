@@ -5,10 +5,14 @@ import type { GateResult } from "./run.ts"
 // never read as more than the runtime observed.
 
 const limits = (result: GateResult): ReadonlyArray<string> => [
-  "Not observed: review and challenge results are agent-reported until jimmy run launches those runs (milestone 3).",
+  "Not observed: the review result is agent-reported here; jimmy run writes it from the review it launched.",
   "Not observed: plan approval; the plan file is trusted.",
   "Not checked: whether another PR claims the same unit.",
-  ...(result.requiredChecks === 0 ? ["Not checked: CI checks that never reported; the plan's target.required_checks is empty."] : [])
+  ...(result.ciOptional
+    ? ["Not checked: CI that has not reported or finished; --ci-optional lets it pass, and only failed CI holds."]
+    : result.requiredChecks === 0
+      ? ["Not checked: CI checks that never reported; the plan's target.required_checks is empty."]
+      : [])
 ]
 
 const ruleLabel = (failure: GateFailure): string =>

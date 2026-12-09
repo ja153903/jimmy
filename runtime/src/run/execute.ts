@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { Data, Effect, FileSystem, Path, Result, Schema, Semaphore } from "effect"
+import { Data, Duration, Effect, FileSystem, Path, Result, Schema, Semaphore } from "effect"
 import { ensurePullRequestCommits, mergeBase, patchId, viewPullRequest } from "../gate/observe.ts"
 import { ciState, ciSummary } from "../gate/rules.ts"
 import { runGate } from "../gate/run.ts"
@@ -14,14 +14,15 @@ import {
   launchAgent,
   VerdictOutput,
   type AgentEnvironment,
+  type OutputSchema,
   type ImplementationOutput as Implementation
 } from "./agent.ts"
 import { blockDigest, buildAttestation, pullRequestBody } from "./attest.ts"
-import { challengeBrief, contractBrief, implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
-import { deleteRef, fetch, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
+import { implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
+import { deleteRef, fetch, git, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
 import { observeForge } from "./observe.ts"
 import { appendEvent, readLedger, type AgentRole, type DispatchedAction, type LedgerEvent } from "./ledger.ts"
-import { reconcile, type Action, type Reconciliation } from "./reconcile.ts"
+import { agentAction, launchCap, orphanedRuns, reconcile, runSpend, type Action, type Reconciliation } from "./reconcile.ts"
 import { runVerify } from "./verify.ts"
 
 // Executes one reconciler action and appends its outcome to the ledger. An
@@ -39,8 +40,16 @@ export type RunContext = {
   readonly repo: string
   readonly stateRoot: string
   readonly ledgerPath: string
+  // The operator lets absent or unfinished CI pass the gate; failed CI holds.
+  readonly ciOptional: boolean
+  // The whole run's list-price spend limit, across every agent run.
+  readonly runBudgetUsd: number
   readonly environment: AgentEnvironment
 }
+
+// This tick's share of the run budget: each agent launch's cap, and what the
+// whole run has left.
+export type TickBudget = { readonly launchUsd: number; readonly remainingUsd: number }
 
 export class RunStateMissing extends Data.TaggedError("RunStateMissing")<{ readonly reason: string }> {}
 
@@ -80,7 +89,7 @@ const readJson = <S extends Schema.Top & { readonly DecodingServices: never }>(s
     return decoded.success
   })
 
-export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerEvent>, locks: Locks, action: Action) =>
+export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerEvent>, locks: Locks, budget: TickBudget, action: Action) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -89,7 +98,19 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
     if (unit === undefined) return yield* new RunStateMissing({ reason: `unit ${action.unit} is not in the plan` })
     const unitRefs = refs(plan, unit.id)
     const branch = unitBranch(plan, unit.id)
-    const brief: BriefInput = { unit, spec: context.spec, branch, limits: environment }
+    const brief: BriefInput = {
+      unit,
+      spec: context.spec,
+      branch,
+      limits: {
+        budgetUsd: budget.launchUsd,
+        agentTimeout: environment.agentTimeout,
+        // Counted from before the clone is seeded, so it errs early.
+        deadline: new Date(Date.now() + Duration.toMillis(environment.agentTimeout)),
+        runRemainingUsd: budget.remainingUsd,
+        runBudgetUsd: context.runBudgetUsd
+      }
+    }
     const repoWrite = locks.repo.withPermits(1)
 
     const meta = () => ({ unit: unit.id, revision: plan.revision, at: new Date().toISOString() })
@@ -119,7 +140,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
       readonly model: string | undefined
       readonly readOnly: boolean
       readonly prompt: string
-      readonly schema: Schema.Top
+      readonly schema: OutputSchema
       readonly after: (session: string, dir: string, output: unknown) => Effect.Effect<Result.Result<A, string>, E, R>
     }) =>
       Effect.gen(function* () {
@@ -129,7 +150,10 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         const outcome = yield* Effect.gen(function* () {
           const seeded = yield* seedClone(repo, dir, spec.sha, spec.branch).pipe(Effect.result)
           if (Result.isFailure(seeded)) return Result.fail(`could not prepare the clone: ${seeded.failure.message}`)
-          const output = yield* launchAgent(environment, { ...spec, session, cwd: dir })
+          const run = yield* launchAgent(environment, { ...spec, session, cwd: dir, budgetUsd: budget.launchUsd })
+          if (run.usage !== undefined) yield* emit({ ...meta(), type: "usage", role: spec.role, action: spec.action, session, ...run.usage })
+          if (run.problems.length > 0) yield* emit({ ...meta(), type: "problems", role: spec.role, session, problems: run.problems })
+          const output = run.output
           if (Result.isFailure(output)) return output
           // A runtime error while taking the result still ends this session,
           // so the unit is never left running; the error then fails the tick.
@@ -154,50 +178,6 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         }
         return yield* emit({ ...meta(), type: "started", branch: action.branch, parent: action.parent, fingerprint: action.fingerprint, planDigest: action.planDigest })
       }
-      case "write-contract":
-      case "revise-contract": {
-        const revise =
-          action.kind === "revise-contract" ? { previous: yield* latestContract, findings: action.findings } : undefined
-        return yield* agentRun({
-          role: "implementer",
-          action: action.kind,
-          sha: yield* startSha,
-          branch: undefined,
-          agent: undefined,
-          model: undefined,
-          readOnly: true,
-          prompt: contractBrief(brief, revise),
-          schema: ContractOutput,
-          after: (session, _dir, output) =>
-            Effect.gen(function* () {
-              const contract = decodeOutput(ContractOutput, output)
-              if (Result.isFailure(contract)) return contract
-              yield* writeJson(runFile(path, context, unit.id, `${session}.contract.json`), contract.success)
-              yield* emit({ ...meta(), type: "contract", session })
-              return Result.succeed(undefined)
-            })
-        })
-      }
-      case "challenge": {
-        return yield* agentRun({
-          role: "challenger",
-          action: "challenge",
-          sha: yield* startSha,
-          branch: undefined,
-          agent: "jimmy:reviewer",
-          model: TIER_MODEL.deep,
-          readOnly: true,
-          prompt: challengeBrief(brief, yield* latestContract),
-          schema: VerdictOutput,
-          after: (session, _dir, output) =>
-            Effect.gen(function* () {
-              const verdict = decodeVerdict(output)
-              if (Result.isFailure(verdict)) return verdict
-              yield* emit({ ...meta(), type: "challenge", run: session, verdict: verdict.success.verdict, findings: verdict.success.findings })
-              return Result.succeed(undefined)
-            })
-        })
-      }
       case "implement":
       case "fix": {
         const start = yield* startSha
@@ -211,7 +191,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           agent: undefined,
           model: undefined,
           readOnly: false,
-          prompt: implementBrief(brief, contract, action.kind === "fix" ? { cause: action.cause, findings: action.findings } : undefined),
+          prompt: implementBrief(brief, contract, action.kind === "fix" ? { cause: action.cause, findings: action.findings, round: action.round } : undefined),
           schema: ImplementationOutput,
           after: (session, dir, output) =>
             Effect.gen(function* () {
@@ -258,7 +238,12 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         )
         if (pushed.exitCode === 0) return yield* emit({ ...meta(), type: "pushed", head: action.head })
         const stderr = pushed.stderr.trim()
-        if (/stale info|\[rejected\]/.test(stderr)) return yield* emit({ ...meta(), type: "blocked", reason: `${action.branch} moved outside the runtime: ${stderr}` })
+        if (/stale info|\[rejected\]/.test(stderr)) {
+          // A push that landed before the runtime died unrecorded fails its
+          // lease on the retry; the branch is already where it should be.
+          if ((yield* remoteHead(repo, action.branch)) === action.head) return yield* emit({ ...meta(), type: "pushed", head: action.head })
+          return yield* emit({ ...meta(), type: "blocked", reason: `${action.branch} moved outside the runtime: ${stderr}` })
+        }
         return yield* new RunStateMissing({ reason: `git push ${action.branch}: exit ${pushed.exitCode}: ${stderr}` })
       }
       case "open-pr": {
@@ -319,8 +304,7 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
           patchId: yield* patchId(repo, base, action.head),
           contract,
           implementation: yield* latestImplementation,
-          review,
-          challenge: lastOf(events, unit.id, "challenge")
+          review
         })
         const body = pullRequestBody(unit, attestation)
         const digest = blockDigest(body)
@@ -329,7 +313,13 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
         return yield* emit({ ...meta(), type: "attested", head: action.head, digest: digest.success })
       }
       case "gate": {
-        const result = yield* repoWrite(runGate(action.number, context.planPath, { stack: true }, repo))
+        // A gate that saw another head would record a hold against this one;
+        // a lagging forge fails the action instead, and the next run retries.
+        const seen = yield* viewPullRequest(plan.target.repo, action.number)
+        if (seen.headRefOid !== action.head) {
+          return yield* new RunStateMissing({ reason: `the forge shows PR #${action.number} at ${seen.headRefOid}, not ${action.head}` })
+        }
+        const result = yield* repoWrite(runGate(action.number, context.planPath, { stack: true, ciOptional: context.ciOptional }, repo))
         const pr = yield* viewPullRequest(plan.target.repo, action.number)
         const ci = ciSummary(ciState(pr.statusCheckRollup, plan.target.required_checks))
         const attested = events.filter((event): event is Of<"attested"> => event.type === "attested" && event.unit === unit.id && event.head === action.head).at(-1)
@@ -348,6 +338,10 @@ export const executeAction = (context: RunContext, events: ReadonlyArray<LedgerE
       }
     }
   })
+
+// The sha origin's branch points at, or undefined when it has none.
+const remoteHead = (repo: string, branch: string) =>
+  git(repo, ["ls-remote", "origin", `refs/heads/${branch}`]).pipe(Effect.map((text) => text.split("\t")[0]?.trim() || undefined))
 
 // The merge-base of the PR's base and head, as the gate computes it.
 const pullRequestBase = (context: RunContext, locks: Locks, number: number, head: Sha) =>
@@ -377,7 +371,8 @@ const decodeImplementation = (unit: Unit, contract: Contract | undefined, output
   return Result.succeed({ kind: "done", implementation: decoded.success })
 }
 
-// Leftover clones from an interrupted tick; 3b runs one tick at a time.
+// Leftover clones from an interrupted tick. Safe because the run lock keeps
+// any other tick of this plan from running.
 export const clearWorkDirectories = (stateRoot: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -392,26 +387,105 @@ const describeError = (error: { readonly _tag: string; readonly message: string 
 
 export type TickResult = { readonly reconciliation: Reconciliation; readonly failures: ReadonlyArray<string> }
 
+// Ends every agent run an earlier runtime process left without an outcome,
+// so its unit is not reported running forever. Call only under the run lock.
+const closeOrphanedRuns = (context: RunContext) =>
+  Effect.gen(function* () {
+    const orphans = orphanedRuns(yield* readLedger(context.ledgerPath))
+    for (const orphan of orphans) {
+      yield* appendEvent(context.ledgerPath, {
+        type: "abandoned",
+        unit: orphan.unit,
+        revision: orphan.revision,
+        at: new Date().toISOString(),
+        role: orphan.role,
+        session: orphan.session
+      })
+    }
+  })
+
+// Splits what the run budget has left among this tick's agent launches, so
+// launches running side by side cannot overspend it together.
+const tickBudget = (context: RunContext, events: ReadonlyArray<LedgerEvent>, actions: ReadonlyArray<Action>): TickBudget => {
+  const budget = { runUsd: context.runBudgetUsd, perRunUsd: context.environment.budgetUsd }
+  const spent = runSpend(events, budget.perRunUsd)
+  const launches = actions.filter((action) => agentAction(action) !== undefined).length
+  return { launchUsd: launchCap(budget, spent, launches), remainingUsd: Math.max(0, budget.runUsd - spent) }
+}
+
 // One tick: observe, reconcile, and run every action (four at a time). Every
 // action settles and records its outcome before the tick returns; failures
-// of the runtime's own infrastructure are collected, not thrown.
-export const runTick = (context: RunContext, planDigest: string) =>
+// of the runtime's own infrastructure are collected, not thrown. Call only
+// under the run lock. gateIntervalMs: see Clock.
+export const runTick = (context: RunContext, planDigest: string, gateIntervalMs: number) =>
   Effect.gen(function* () {
     yield* clearWorkDirectories(context.stateRoot)
+    yield* closeOrphanedRuns(context)
     const events = yield* readLedger(context.ledgerPath)
     const pullRequests = yield* observeForge(context.plan, events)
-    const reconciliation = reconcile({ plan: context.plan, planDigest, events, pullRequests })
+    const budget = { runUsd: context.runBudgetUsd, perRunUsd: context.environment.budgetUsd }
+    const clock = { now: new Date(), gateIntervalMs }
+    const reconciliation = reconcile({ plan: context.plan, budget, clock, planDigest, events, pullRequests })
     if (reconciliation.kind === "hold") return { reconciliation, failures: [] } satisfies TickResult
     const actions = reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : []))
     const locks = yield* newLocks
+    const share = tickBudget(context, events, actions)
     const results = yield* Effect.forEach(
       actions,
       (action) =>
-        executeAction(context, events, locks, action).pipe(
+        executeAction(context, events, locks, share, action).pipe(
           Effect.mapError((error) => `${action.unit} ${action.kind}: ${describeError(error)}`),
           Effect.result
         ),
       { concurrency: 4 }
     )
     return { reconciliation, failures: results.flatMap((result) => (Result.isFailure(result) ? [result.failure] : [])) } satisfies TickResult
+  })
+
+const actionsOf = (reconciliation: Reconciliation): ReadonlyArray<Action> =>
+  reconciliation.kind === "units" ? reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : [])) : []
+
+// What the loop does after a tick. failed: the stop is an error, not an end.
+// waitMs: how long to sleep first, until the earliest polling unit is due,
+// when nothing else can act.
+export type LoopStep =
+  | { readonly kind: "continue"; readonly waitMs: number }
+  | { readonly kind: "stop"; readonly reason: string; readonly failed: boolean }
+
+const stop = (reason: string, failed = false): LoopStep => ({ kind: "stop", reason, failed })
+
+// recorded: the ledger events the tick appended. Every action appends at
+// least one, so a tick that ran actions and recorded nothing would repeat
+// itself forever; the loop stops instead of capping ticks at a number.
+export const loopStep = (tick: TickResult, recorded: ReadonlyArray<LedgerEvent>, now: Date): LoopStep => {
+  if (tick.failures.length > 0) return stop("the runtime could not finish some actions", true)
+  if (tick.reconciliation.kind === "hold") return stop("the run is held")
+  if (tick.reconciliation.done) return stop("every unit is verified or blocked")
+  if (actionsOf(tick.reconciliation).length === 0) {
+    const dues = tick.reconciliation.units.flatMap(({ status }) => (status.kind === "polling" ? [status.until.getTime()] : []))
+    return dues.length === 0 ? stop("no unit can act; the rest are waiting") : { kind: "continue", waitMs: Math.max(0, Math.min(...dues) - now.getTime()) }
+  }
+  if (recorded.length === 0) return stop("the last tick recorded nothing, so another would not progress", true)
+  return { kind: "continue", waitMs: 0 }
+}
+
+// Ticks until loopStep stops. A unit whose gate held on CI gates again only
+// after pollInterval, and the loop sleeps when nothing else can act. Call
+// only under the run lock, which it holds across ticks.
+export const runLoop = <E, R>(
+  context: RunContext,
+  planDigest: string,
+  pollInterval: Duration.Duration,
+  onTick: (tick: TickResult, index: number) => Effect.Effect<void, E, R>
+) =>
+  Effect.gen(function* () {
+    for (let index = 1; ; index += 1) {
+      const before = (yield* readLedger(context.ledgerPath)).length
+      const tick = yield* runTick(context, planDigest, Duration.toMillis(pollInterval))
+      const recorded = (yield* readLedger(context.ledgerPath)).slice(before)
+      yield* onTick(tick, index)
+      const step = loopStep(tick, recorded, new Date())
+      if (step.kind === "stop") return { tick, reason: step.reason, failed: step.failed }
+      if (step.waitMs > 0) yield* Effect.sleep(Duration.millis(step.waitMs))
+    }
   })
