@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Console, Effect, FileSystem, Path } from "effect"
+import { Console, Duration, Effect, FileSystem, Path } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { formatGate } from "./gate/report.ts"
 import type { GateMode } from "./gate/rules.ts"
 import { runGate } from "./gate/run.ts"
 import { runContext } from "./run/context.ts"
-import { runTick } from "./run/execute.ts"
+import { runLoop, runTick } from "./run/execute.ts"
 import { readLedger, type LedgerEvent } from "./run/ledger.ts"
 import { withRunLock } from "./run/lock.ts"
 import { observeForge } from "./run/observe.ts"
 import { reconcile } from "./run/reconcile.ts"
-import { formatLedger, formatRun } from "./run/report.ts"
+import { formatLedger, formatRun, formatTick } from "./run/report.ts"
 import { derivePlan } from "./plan/derive.ts"
 import { loadPlan, PlanUnreadable, readSpecFile, sha256Hex } from "./plan/load.ts"
 import { formatFailures, formatPass } from "./plan/report.ts"
@@ -78,6 +78,8 @@ const gate = Command.make(
 
 type RunOptions = {
   readonly dryRun: boolean
+  readonly once: boolean
+  readonly pollSeconds: number
   readonly allowDomains: ReadonlyArray<string>
   readonly budgetUsd: number
   readonly runBudgetUsd: number
@@ -110,18 +112,33 @@ const runPlan = (planPath: string, options: RunOptions) =>
     if (options.dryRun) {
       const events = yield* readLedger(ledgerPath)
       const pullRequests = yield* observeForge(plan, events)
-      yield* Console.log(formatRun(revision, reconcile({ plan, budget, planDigest, events, pullRequests }), true))
+      // A manual tick gates at once; only the loop spaces CI waits out.
+      const clock = { now: new Date(), gateIntervalMs: 0 }
+      yield* Console.log(formatRun(revision, reconcile({ plan, budget, clock, planDigest, events, pullRequests }), true))
       yield* printLedger(events)
       return yield* setExitCode(EXIT.pass)
     }
     const specPath = path.join(loaded.planDir, plan.spec.path)
     const specText = yield* fs.readFileString(specPath).pipe(Effect.mapError((error) => new PlanUnreadable({ path: specPath, reason: error.message })))
     const context = yield* runContext({ plan, planPath: path.resolve(planPath), planDir: loaded.planDir, spec: specText, ledgerPath, ...options })
-    const tick = yield* withRunLock(context.stateRoot, runTick(context, planDigest))
-    yield* Console.log(formatRun(revision, tick.reconciliation, false))
+    const reportFailures = (failures: ReadonlyArray<string>) =>
+      reportError(["The runtime could not finish these actions:", ...failures.map((failure) => `  ${failure}`)].join("\n"))
+    if (options.once) {
+      const tick = yield* withRunLock(context.stateRoot, runTick(context, planDigest, 0))
+      yield* Console.log(formatRun(revision, tick.reconciliation, false))
+      yield* printLedger(yield* readLedger(ledgerPath))
+      return yield* tick.failures.length === 0 ? setExitCode(EXIT.pass) : reportFailures(tick.failures)
+    }
+    const printTick = (tick: { readonly reconciliation: Parameters<typeof formatTick>[1] }, index: number) => {
+      const text = formatTick(index, tick.reconciliation)
+      return text === "" ? Effect.void : Console.log(text)
+    }
+    const ended = yield* withRunLock(context.stateRoot, runLoop(context, planDigest, Duration.seconds(Math.max(0, options.pollSeconds)), printTick))
+    yield* Console.log(formatRun(revision, ended.tick.reconciliation, false))
+    yield* Console.log(`Stopped: ${ended.reason}.`)
     yield* printLedger(yield* readLedger(ledgerPath))
-    if (tick.failures.length === 0) return yield* setExitCode(EXIT.pass)
-    return yield* reportError(["The runtime could not finish these actions:", ...tick.failures.map((failure) => `  ${failure}`)].join("\n"))
+    if (ended.tick.failures.length > 0) return yield* reportFailures(ended.tick.failures)
+    return yield* setExitCode(ended.failed ? EXIT.error : EXIT.pass)
   }).pipe(
     Effect.catchTags({
       PlanUnreadable: (error) => reportError(`cannot read ${error.path}: ${error.reason}`),
@@ -140,14 +157,16 @@ const run = Command.make(
   {
     plan: Argument.String("plan"),
     dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
+    once: Flag.Boolean("once").pipe(Flag.withDefault(false)),
+    pollSeconds: Flag.Int("poll-seconds").pipe(Flag.withDefault(60)),
     allowDomains: Flag.String("allow-domain").pipe(Flag.atLeast(0)),
     budgetUsd: Flag.Int("budget-usd").pipe(Flag.withDefault(5)),
     runBudgetUsd: Flag.Int("run-budget-usd").pipe(Flag.withDefault(50)),
     checkTimeoutSeconds: Flag.Int("check-timeout-seconds").pipe(Flag.withDefault(1200)),
     ciOptional: Flag.Boolean("ci-optional").pipe(Flag.withDefault(false))
   },
-  ({ plan, dryRun, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional }) =>
-    runPlan(plan, { dryRun, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional })
+  ({ plan, dryRun, once, pollSeconds, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional }) =>
+    runPlan(plan, { dryRun, once, pollSeconds, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional })
 )
 
 const check = Command.make(

@@ -34,9 +34,15 @@ export type ForgePullRequest = {
 // a run that recorded no usage is counted at.
 export type RunBudget = { readonly runUsd: number; readonly perRunUsd: number }
 
+// now: when this reconciliation runs. gateIntervalMs: how long a gate that
+// held on CI waits before the next gate run, so a CI wait spends time, not
+// ticks; 0 gates at once.
+export type Clock = { readonly now: Date; readonly gateIntervalMs: number }
+
 export type ReconcileInput = {
   readonly plan: Plan
   readonly budget: RunBudget
+  readonly clock: Clock
   // sha256 of plan.yaml's bytes now; a unit started under another holds the run.
   readonly planDigest: string
   readonly events: ReadonlyArray<LedgerEvent>
@@ -73,6 +79,8 @@ export type FixCause = "review" | "ci" | "contract" | "checks"
 export type UnitStatus =
   | { readonly kind: "act"; readonly action: Action }
   | { readonly kind: "waiting"; readonly reason: string }
+  // The last gate held on CI; the next gate run is due at until.
+  | { readonly kind: "waiting-ci"; readonly until: Date }
   | { readonly kind: "running"; readonly role: AgentRole; readonly session: string }
   | { readonly kind: "blocked"; readonly reason: string }
   | { readonly kind: "verified"; readonly head: Sha }
@@ -216,7 +224,7 @@ const deepContract = (unit: Unit, events: ReadonlyArray<Indexed>): UnitStatus | 
     : act({ kind: "revise-contract", unit: unit.id, findings: latest.event.findings.map((finding) => finding.summary) })
 }
 
-const reviewAndGate = (unit: Unit, events: ReadonlyArray<Indexed>, number: number, head: Sha): UnitStatus => {
+const reviewAndGate = (clock: Clock, unit: Unit, events: ReadonlyArray<Indexed>, number: number, head: Sha): UnitStatus => {
   const reviews = all(events, "review").filter((entry) => entry.event.head === head)
   const review = reviews.at(-1)
   if (review === undefined) return act({ kind: "review", unit: unit.id, number, tier: reviewTier(unit), head })
@@ -249,10 +257,11 @@ const reviewAndGate = (unit: Unit, events: ReadonlyArray<Indexed>, number: numbe
     case "green":
     case "none":
     case "missing":
-    case "pending":
-      return gates.length >= LIMITS.gateWaits
-        ? blocked(`CI did not pass after ${gates.length} gate runs at ${head}`)
-        : act({ kind: "gate", unit: unit.id, number, head })
+    case "pending": {
+      if (gates.length >= LIMITS.gateWaits) return blocked(`CI did not pass after ${gates.length} gate runs at ${head}`)
+      const due = Date.parse(gate.event.at) + clock.gateIntervalMs
+      return due > clock.now.getTime() ? { kind: "waiting-ci", until: new Date(due) } : act({ kind: "gate", unit: unit.id, number, head })
+    }
     default: {
       const exhaustive: never = gate.event.ci
       return exhaustive
@@ -322,7 +331,7 @@ const startedStatus = (input: ReconcileInput, unit: Unit, events: ReadonlyArray<
       ? act({ kind: "adopt-pr", unit: unit.id, number: only.number })
       : blocked(`open PR #${only.number} on ${branch} was not opened by the runtime`)
   }
-  return reviewAndGate(unit, events, recorded, implemented.event.head)
+  return reviewAndGate(input.clock, unit, events, recorded, implemented.event.head)
 }
 
 const runLevelHolds = (plan: Plan, planDigest: string, events: ReadonlyArray<LedgerEvent>): ReadonlyArray<string> => {

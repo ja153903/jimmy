@@ -455,15 +455,16 @@ const tickBudget = (context: RunContext, events: ReadonlyArray<LedgerEvent>, act
 // One tick: observe, reconcile, and run every action (four at a time). Every
 // action settles and records its outcome before the tick returns; failures
 // of the runtime's own infrastructure are collected, not thrown. Call only
-// under the run lock.
-export const runTick = (context: RunContext, planDigest: string) =>
+// under the run lock. gateIntervalMs: see Clock.
+export const runTick = (context: RunContext, planDigest: string, gateIntervalMs: number) =>
   Effect.gen(function* () {
     yield* clearWorkDirectories(context.stateRoot)
     yield* closeOrphanedRuns(context)
     const events = yield* readLedger(context.ledgerPath)
     const pullRequests = yield* observeForge(context.plan, events)
     const budget = { runUsd: context.runBudgetUsd, perRunUsd: context.environment.budgetUsd }
-    const reconciliation = reconcile({ plan: context.plan, budget, planDigest, events, pullRequests })
+    const clock = { now: new Date(), gateIntervalMs }
+    const reconciliation = reconcile({ plan: context.plan, budget, clock, planDigest, events, pullRequests })
     if (reconciliation.kind === "hold") return { reconciliation, failures: [] } satisfies TickResult
     const actions = reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : []))
     const locks = yield* newLocks
@@ -478,4 +479,52 @@ export const runTick = (context: RunContext, planDigest: string) =>
       { concurrency: 4 }
     )
     return { reconciliation, failures: results.flatMap((result) => (Result.isFailure(result) ? [result.failure] : [])) } satisfies TickResult
+  })
+
+const actionsOf = (reconciliation: Reconciliation): ReadonlyArray<Action> =>
+  reconciliation.kind === "units" ? reconciliation.units.flatMap(({ status }) => (status.kind === "act" ? [status.action] : [])) : []
+
+// What the loop does after a tick. failed: the stop is an error, not an end.
+// waitMs: how long to sleep first, until the earliest gate run is due when
+// nothing but CI waits is left.
+export type LoopStep =
+  | { readonly kind: "continue"; readonly waitMs: number }
+  | { readonly kind: "stop"; readonly reason: string; readonly failed: boolean }
+
+const stop = (reason: string, failed = false): LoopStep => ({ kind: "stop", reason, failed })
+
+// recorded: the ledger events the tick appended. Every action appends at
+// least one, so a tick that ran actions and recorded nothing would repeat
+// itself forever; the loop stops instead of capping ticks at a number.
+export const loopStep = (tick: TickResult, recorded: ReadonlyArray<LedgerEvent>, now: Date): LoopStep => {
+  if (tick.failures.length > 0) return stop("the runtime could not finish some actions", true)
+  if (tick.reconciliation.kind === "hold") return stop("the run is held")
+  if (tick.reconciliation.done) return stop("every unit is verified or blocked")
+  if (actionsOf(tick.reconciliation).length === 0) {
+    const dues = tick.reconciliation.units.flatMap(({ status }) => (status.kind === "waiting-ci" ? [status.until.getTime()] : []))
+    return dues.length === 0 ? stop("no unit can act; the rest are waiting") : { kind: "continue", waitMs: Math.max(0, Math.min(...dues) - now.getTime()) }
+  }
+  if (recorded.length === 0) return stop("the last tick recorded nothing, so another would not progress", true)
+  return { kind: "continue", waitMs: 0 }
+}
+
+// Ticks until loopStep stops. A unit whose gate held on CI gates again only
+// after pollInterval, and the loop sleeps when nothing else can act. Call
+// only under the run lock, which it holds across ticks.
+export const runLoop = <E, R>(
+  context: RunContext,
+  planDigest: string,
+  pollInterval: Duration.Duration,
+  onTick: (tick: TickResult, index: number) => Effect.Effect<void, E, R>
+) =>
+  Effect.gen(function* () {
+    for (let index = 1; ; index += 1) {
+      const before = (yield* readLedger(context.ledgerPath)).length
+      const tick = yield* runTick(context, planDigest, Duration.toMillis(pollInterval))
+      const recorded = (yield* readLedger(context.ledgerPath)).slice(before)
+      yield* onTick(tick, index)
+      const step = loopStep(tick, recorded, new Date())
+      if (step.kind === "stop") return { tick, reason: step.reason, failed: step.failed }
+      if (step.waitMs > 0) yield* Effect.sleep(Duration.millis(step.waitMs))
+    }
   })

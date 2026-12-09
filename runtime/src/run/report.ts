@@ -51,6 +51,8 @@ const describeStatus = (status: UnitStatus): [string, string] => {
       return ["next", describeAction(status.action)]
     case "waiting":
       return ["waiting", status.reason]
+    case "waiting-ci":
+      return ["waiting", `for CI; the next gate run is due at ${status.until.toISOString()}`]
     case "running":
       return ["running", `${status.role} session ${status.session}`]
     case "blocked":
@@ -131,3 +133,11 @@ export const formatLedger = (events: ReadonlyArray<LedgerEvent>, budget: RunBudg
     ...(problems.length > 0 ? ["Agents reported problems:", ...problems] : [])
   ].join("\n")
 }
+
+// One line per action a loop tick ran, as it goes.
+export const formatTick = (index: number, reconciliation: Reconciliation): string =>
+  reconciliation.kind === "hold"
+    ? `tick ${index}: held`
+    : reconciliation.units
+        .flatMap(({ unit, status }) => (status.kind === "act" ? [`tick ${index}: ${unit} ${describeAction(status.action)}`] : []))
+        .join("\n")

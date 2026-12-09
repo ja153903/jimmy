@@ -145,7 +145,8 @@ const env = () => ({
 })
 
 const tick = (...flags: string[]) => {
-  const result = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", ...flags], { cwd: repo, encoding: "utf8", env: env() })
+  const args = flags.includes("--dry-run") || flags.includes("--loop") ? flags.filter((flag) => flag !== "--loop") : ["--once", ...flags]
+  const result = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", ...args], { cwd: repo, encoding: "utf8", env: env() })
   return { status: result.status, out: `${result.stdout}${result.stderr}` }
 }
 
@@ -438,5 +439,47 @@ describe("jimmy run crash recovery", () => {
     expect(tick().status).toBe(0)
     expect(ledgerTypes()).toEqual(["started"])
     expect(existsSync(lock)).toBe(false)
+  })
+})
+
+describe("jimmy run, looping", () => {
+  beforeEach(() => setup("test -f src/a/x.txt"))
+
+  it("runs ticks until the unit is verified, in one invocation", { timeout: 120_000 }, () => {
+    const output = tick("--loop", "--poll-seconds", "0")
+    expect(output.status, output.out).toBe(0)
+    expect(output.out).toContain("tick 1: P1 start jimmy/demo/P1 from main")
+    expect(output.out).toMatch(/P1\s+verified/)
+    expect(output.out).toContain("Stopped: every unit is verified or blocked.")
+    expect(ledgerTypes().at(-1)).toBe("gated")
+    expect(existsSync(join(dir, "state", "jimmy", "demo", "lock"))).toBe(false)
+  })
+
+  it("waits on CI between gate runs, then stops once the unit is blocked", { timeout: 240_000 }, () => {
+    // --poll-seconds 0 keeps the test fast; the reconciler tests cover the spacing.
+    writeFileSync(join(dir, "mode"), "no-ci")
+    const output = tick("--loop", "--poll-seconds", "0")
+    expect(output.status, output.out).toBe(0)
+    expect(ledgerTypes().filter((type) => type === "gated")).toHaveLength(30)
+    expect(output.out).toMatch(/P1\s+blocked\s+CI did not pass after 30 gate runs/)
+  })
+
+  it("sleeps until the next gate run is due instead of gating again at once", { timeout: 120_000 }, () => {
+    writeFileSync(join(dir, "mode"), "no-ci")
+    const output = spawnSync(process.execPath, [CLI, "run", "plan/plan.yaml", "--poll-seconds", "2"], { cwd: repo, encoding: "utf8", env: env(), timeout: 30_000 })
+    // Still waiting on CI when the timeout stops it: a few gate runs, spaced out, not 30.
+    expect(output.status).toBe(130)
+    // Interrupted mid-wait, it still released the lock.
+    expect(existsSync(join(dir, "state", "jimmy", "demo", "lock"))).toBe(false)
+    const gates = ledgerTypes().filter((type) => type === "gated").length
+    expect(gates).toBeGreaterThanOrEqual(2)
+    expect(gates).toBeLessThanOrEqual(12)
+  })
+
+  it("stops when no unit can act, without spinning", { timeout: 120_000 }, () => {
+    const output = tick("--loop", "--poll-seconds", "0", "--run-budget-usd", "0")
+    expect(output.status, output.out).toBe(0)
+    expect(output.out).toContain("Stopped: no unit can act; the rest are waiting.")
+    expect(ledgerTypes()).toEqual(["started"])
   })
 })
