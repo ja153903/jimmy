@@ -24,12 +24,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Sandbox dependencies (Linux)
         if: runner.os == 'Linux'
-        # Ubuntu 24.04 strips capabilities from unprivileged user namespaces,
-        # which bubblewrap needs.
+        # Ubuntu 24.04+ strips capabilities from unprivileged user namespaces,
+        # and 25.04+ also confines bwrap's children with its own AppArmor
+        # profile; the sandbox's seccomp layer needs a nested namespace.
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap socat ripgrep
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ls /etc/apparmor.d | grep -i -E 'bwrap|userns' || true
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          fi
       - uses: pnpm/action-setup@v4
         with:
           version: 11.5.2
