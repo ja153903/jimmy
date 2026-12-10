@@ -30,9 +30,9 @@ A perf prompt states the measurement, not an impression:
 
 Each of these routes to its playbook ([Bug fix](../../skills/jimmy/playbooks/bug-fix.md), [Feature](../../skills/jimmy/playbooks/feature.md), [Refactoring](../../skills/jimmy/playbooks/refactoring.md), [Perf issue](../../skills/jimmy/playbooks/perf-issue.md)), and the playbook supplies the steps you didn't type: reproduce before fixing, name the data shape before implementing, pin behavior before restructuring, profile before optimizing.
 
-For sustained improvement of one number, there's the [Hillclimb playbook](../../skills/jimmy/playbooks/hillclimb.md). Give it the metric, a target, and a floor on attempts, and it loops one hypothesis at a time with a frozen measurement harness. It keeps wins and reverts everything else.
+For sustained improvement of one number, Perf issue has a [sustained optimization](../../skills/jimmy/playbooks/perf-issue.md#sustained-optimization) loop. Give it the metric, a target, and a floor on attempts, and it loops one hypothesis at a time with a frozen measurement harness. It keeps wins and reverts everything else.
 
-Both perf playbooks run [the benchmark checklist](../../skills/jimmy/playbooks/perf-issue.md#benchmark-checklist) on their numbers. Perf issue vets its baseline and every number after it, and Hillclimb vets its harness before freezing it. [Verify and ship](./06-verify-and-ship.md#vet-a-measured-number-with-the-benchmark-checklist) shows when to type it yourself.
+Both perf paths run [the benchmark checklist](../../skills/jimmy/playbooks/perf-issue.md#benchmark-checklist) on their numbers. A single fix vets its baseline and every number after it, and sustained optimization vets its harness before freezing it. [Verify and ship](./06-verify-and-ship.md#vet-a-measured-number-with-the-benchmark-checklist) shows when to type it yourself.
 
 Sometimes you want the cause before any fix. For slowness or memory growth, the [Perf issue playbook](../../skills/jimmy/playbooks/perf-issue.md#diagnosis-only) has a diagnosis-only mode: it reads the profile you captured, or takes one, and maps the hot frame to source. For an alert or a failing test, [Investigation](../../skills/jimmy/playbooks/investigation.md) lines the signal up against recent deploys and flags. Both return a diagnosis, not a fix:
 
@@ -66,17 +66,11 @@ the unslop pass in /technical-writing the readme changes, no emdashes
 
 You'll develop your own shorthand. The skill reads intent fine from terse prompts like `unslop that, tighten it`.
 
-## Strip the comments with `/no-comments`
+## Comments get checked in review
 
-Comments need their own pass, and not from the agent that wrote them. An author defends its comments the way you'd defend yours. So before review, hand them to fresh eyes:
+Comments need a reader who didn't write them. An author defends its own comments. So the comment check lives in [`/pr-review`](../../skills/pr-review/SKILL.md#check-comments), which runs during the final diff review. It flags narration, stale comments, commented-out code, and suppressions that hide a real bug. It keeps why and invariant notes, external constraints, public API docs, license headers, and tool directives. When a comment claims a rule like "do not remove", the review checks whether the rule is real and recommends a type, test, or lint to hold it, with `/correct` for a recurring class.
 
-```text
-/no-comments the diff
-```
-
-[`/no-comments`](../../skills/no-comments/SKILL.md) spawns [Comment Sicko](../comment-review.md), a read-only reviewer with a short keep list: license headers, doc comments on a public API, links that explain what code can't, behavior forced by an external dependency you can't reshape. Everything else goes. A surprise in your own code gets no such pass. The comment comes back as a refactor flag, and `/no-comments` fixes the flags it accepts at the root cause. When a comment claims a constraint, "do not remove", the skill offers to encode the claim as a type, test, or lint. Either way, the comment comes out.
-
-The division of labor is worth keeping straight. `/deslop` cleans slop out of the code, the unslop pass in `/technical-writing` cleans it out of prose, and `/no-comments` hands the comments to a reviewer who didn't write them.
+The division of labor is worth keeping straight. `/deslop` cleans slop out of the code, the unslop pass in `/technical-writing` cleans it out of prose, and `/pr-review` judges the comments.
 
 **Pitfall:** cleanup is not optional polish. A diff with narrating comments and defensive dead weight reads as unfinished to reviewers, and the extra code is where the next bug hides. If the diff feels padded, say `deslop it` before you commit, not after review calls it out.
 

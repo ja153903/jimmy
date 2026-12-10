@@ -15,7 +15,7 @@ Derive paired cases:
 - A supported operation that must remain valid across a relevant ordinary event.
 - A replaced, skipped, cancelled, or unauthorized operation that must be rejected.
 
-Choose cases that distinguish the intended condition from an overly broad substitute. Verify both outcomes with the cheapest faithful checks.
+Choose cases that distinguish the intended condition from an overly broad substitute. Assert what a caller or user can observe, so a check fails when the behavior breaks and survives an internal rewrite. Verify both outcomes with the cheapest faithful checks.
 
 Example: if the contract allows retries after navigation or reconnection, session recreation must not invalidate the pending operation. Replacing or skipping that operation must still invalidate it. A guard keyed on session identity fails the first case; deleting the guard fails the second.
 
@@ -32,7 +32,7 @@ Plan verification during planning, not after implementation.
 | Journey already has verification instructions | Update and exercise the affected entries with the implementation. |
 | Changed module, schema, or interface has consumers | Verify through at least one real consumer that loads or calls it as production does: the importing package, the CLI, the retained client, or the generated catalog. A unit check of the changed code alone does not cover consumers. |
 | A plausible harmful fix exists | Name the wrong fix a hurried author would make, such as deleting the guard, widening the condition, or keying on the wrong identity. Confirm at least one planned check fails against it, by running it against that variant when cheap, or report the gap. |
-| Lifecycle behavior changes | List the transitions the operation crosses (create, update, retry, reconnect, reload, teardown, migration) and check the supported ones the change can reach, not only the steady state. |
+| Lifecycle behavior changes | List the transitions the operation crosses (create, update, retry, reconnect, reload, teardown, migration) and check the supported ones the change can reach, not only the steady state. A step that can rerun after a crash or retry must meet [Make Operations Idempotent](../skills/jimmy/references/principles/make-operations-idempotent.md). |
 | Existing formal coverage applies | Find existing types, schemas, property tests, model checks, or contract tests covering the changed path. Extend them instead of adding a weaker parallel check, and keep them passing. Never relax a formal check to make the change pass. |
 | Ordering, retries, ownership, or shared state changes | State the invariant, relevant events, user harm, and which event orderings the chosen checks cover. |
 | Task or repository calls for visual proof | Decide during planning which action and resulting state the proof must show. Capture it on the PR build while the app and test account are available, and keep the exportable original so it can be attached later without rebuilding the fixture. After publishing, read back the PR body or comment to confirm the attachment. Record which paths the capture covers and any material gaps. A findings-only PR review stays static by default. |
