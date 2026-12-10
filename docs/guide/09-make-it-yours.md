@@ -16,22 +16,17 @@ Right after a task that taught you something, run:
 
 ## Fix the environment with `/correct`
 
-When you correct agents for the same mistake again and again, the fix belongs in the repo, not in your next prompt. Rank the options by how well they hold:
-
-1. Make the mistake impossible with architecture or a better data structure.
-2. Block it with types, or with a lint or CI check whose error names the fix.
-3. Catch it with a test.
-4. Write it down as a doc or agent rule. Nothing fails when an agent skips a rule, so this comes last.
-
-Human review isn't on the list. A reviewer who must catch the same mistake on every PR is the problem this fixes. [`/correct`](../../skills/correct/SKILL.md) does the work:
+When you type the same correction into a second session, the fix belongs in the repo, not your next prompt. [`/correct`](../../skills/correct/SKILL.md) takes whatever evidence you have, such as the correction itself, PR links, review threads, transcripts, or a CI failure:
 
 ```text
 /correct agents keep calling the database client directly instead of going through the repository layer
 ```
 
-It reads recent commits, reverts, review comments, and comments that explain workarounds, then groups the mistakes into classes. A class counts once it has happened twice. It fixes the most frequent classes one commit each, at the highest level that works, and proves each new check fails on a real past mistake. It also keeps a table in the agent instruction file that pairs each rule with what enforces it, so a rule that nothing enforces shows up as a repeat. The reply lists each class with its evidence, the level chosen, and why a higher level didn't work.
+It sorts each candidate into one of four buckets: a repository class (seen twice, or one severe incident you named), a workflow lesson for `/reflect`, a mistake an existing check already guards, or a one-off it rejects. For a repository class it picks the highest layer that holds inside the owning package, from structure and types down to a lint, a test, or a pinned eval. Prose comes last and is labeled unenforced. A check counts as a fix only when it fails on a real past mistake, passes on a valid control, and runs the same way locally and in CI.
 
-Run it with no argument and it finds the classes from history on its own. `/reflect` and `/correct` split the work. `/reflect` improves skills from one session. `/correct` changes the repo so a mistake class can't come back. Ask `/jimmy` for a design step when the fix is a new boundary.
+Small fixes inside one package land on a branch without a pause. Cross-package refactors, new global CI jobs, and edits to root agent instructions wait for your approval. Run it bare and it looks at your own recent work, then returns a ranked list of candidates and stops so you can pick.
+
+`/reflect` and `/correct` split the work. `/reflect` fixes how agents work. `/correct` fixes the repo so a mistake class can't come back.
 
 ## Author a focused skill
 

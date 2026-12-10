@@ -88,7 +88,7 @@ You get faster, slower, no measurable difference, or inconclusive, with the run 
 /correct agents keep adding new config flags without registering them in the schema
 ```
 
-The fix lands in the repo as architecture, a type, a lint, or a test, so the next agent can't make the mistake.
+The fix lands in the owning package as structure, a type, a lint, or a test, proven against a real past mistake and a valid control.
 
 ## Implement a ticket end to end
 
