@@ -202,7 +202,7 @@ Merge only after every unit in the stack is verified, and merge bottom first: P1
 | The run lock | `lock` in that directory |
 | Which plan file and repository made that directory | `plan.json` in that directory |
 | The runtime's refs | `refs/jimmy/<plan id>/` in your repository |
-| Cleanup | `jimmy clean` previews crash leftovers; `--apply` removes them. `--plan <id> --all` also removes `runs/` and the refs once the plan cannot resume. |
+| Cleanup | `jimmy clean` previews crash leftovers; `--apply` removes them. `--plan <id> --all` also removes `runs/` and the refs once the plan cannot resume: the plan file carries a new id, or every unit is verified or blocked. |
 | Unit branches | `jimmy/<plan id>/<unit id>` on `origin` |
 | Each PR's attestation | A `jimmy-attestation` block in the PR body, written by the runtime |
 

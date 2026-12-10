@@ -16,7 +16,19 @@ const CLI = join(import.meta.dirname, "..", "src", "cli.ts")
 const SPEC = "# Spec\n"
 const GIT_IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" }
 
-const plan = (id: string) => `version: 1
+const P2 = `
+  - id: P2
+    title: Child
+    kind: feature
+    depends_on: [P1]
+    writes: ["src/b/**"]
+    covers: []
+    risk: []
+    interaction: false
+    verify: [{ kind: unit, run: "true", cwd: "." }]
+`
+
+const plan = (id: string, more = "") => `version: 1
 id: ${id}
 revision: 1
 spec:
@@ -37,7 +49,7 @@ units:
     risk: []
     interaction: false
     verify: [{ kind: unit, run: "true", cwd: "." }]
-`
+${more}`
 
 let dir = ""
 let repo = ""
@@ -193,6 +205,29 @@ describe("jimmy clean --plan <id> --all", () => {
     expect(refs().filter((ref) => ref.startsWith("refs/jimmy/demo/"))).toEqual([])
   })
 
+  it("counts an unstarted unit behind a blocked one as finished, as the reconciler does", () => {
+    writeFileSync(planPath(), plan("demo", P2))
+    marker("demo", planPath())
+    ledger([{ type: "blocked", reason: "held" }])
+    const output = clean("--plan", "demo", "--all", "--apply")
+    expect(output.status, output.out).toBe(0)
+    expect(existsSync(join(root("demo"), "runs"))).toBe(false)
+  })
+
+  it("refuses when the plan file is missing, since another checkout may resume it, unless forced", () => {
+    marker("demo", join(repo, "elsewhere", "plan.yaml"))
+    const refsBefore = refs()
+    const refused = clean("--plan", "demo", "--all", "--apply")
+    expect(refused.status, refused.out).toBe(2)
+    expect(refused.out).toContain("another branch or checkout may still run it")
+    expect(existsSync(join(root("demo"), "runs", "P1"))).toBe(true)
+    expect(refs()).toEqual(refsBefore)
+    const forced = clean("--plan", "demo", "--all", "--force", "--apply")
+    expect(forced.status, forced.out).toBe(0)
+    expect(existsSync(root("demo"))).toBe(false)
+    expect(refs().filter((ref) => ref.startsWith("refs/jimmy/demo/"))).toEqual([])
+  })
+
   it("refuses state with no marker unless forced", () => {
     const refused = clean("--plan", "demo", "--all", "--apply")
     expect(refused.status, refused.out).toBe(2)
@@ -259,7 +294,7 @@ describe("jimmy clean holds the plan lock while it deletes", () => {
     process.env.XDG_STATE_HOME = dir
     try {
       await Effect.runPromise(
-        cleanPlans({ plan: "demo", all: true, force: false, apply: true }).pipe(Effect.provide(guarded), Effect.provide(NodeServices.layer))
+        cleanPlans({ plan: "demo", all: true, force: true, apply: true }).pipe(Effect.provide(guarded), Effect.provide(NodeServices.layer))
       )
     } finally {
       if (previous === undefined) delete process.env.XDG_STATE_HOME

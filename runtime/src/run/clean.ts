@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect"
 import { loadPlan } from "../plan/load.ts"
-import { PlanId, type Plan } from "../plan/schema.ts"
+import { PlanId, type Plan, type Unit } from "../plan/schema.ts"
 import { deleteRef, git, repositoryRoot } from "./git.ts"
 import { readLedger, type LedgerEvent } from "./ledger.ts"
 import { isAlive, ownerOf, withRunLock } from "./lock.ts"
@@ -64,7 +64,7 @@ export type PlanReport =
       readonly id: string
       readonly items: ReadonlyArray<Item>
       readonly purge: Purge
-      // After an applied purge: entries jimmy did not write, which keep the directory.
+      // After an applied purge: entries still in the directory, which keep it.
       readonly kept: ReadonlyArray<string>
     }
   // --plan <id> --all with no state directory: refs found in the current repository, reported only.
@@ -95,18 +95,27 @@ const readLock = (root: string) =>
     return yield* fs.readFileString(path.join(root, "lock")).pipe(Effect.orElseSucceed(() => ""))
   })
 
-// Every unit verified (a gated pass at its last pushed head) or recorded
-// blocked. Ledger only: a block the reconciler derives from the forge does
-// not count, so such a plan is treated as resumable.
-const unfinishedUnits = (plan: Plan, events: ReadonlyArray<LedgerEvent>): ReadonlyArray<string> =>
-  plan.units
-    .filter((unit) => {
-      const own = events.filter((event) => event.unit === unit.id)
-      if (own.some((event) => event.type === "blocked")) return false
-      const pushed = own.filter((event) => event.type === "pushed").at(-1)
-      return !own.some((event) => event.type === "gated" && event.result === "pass" && pushed !== undefined && event.head === pushed.head)
-    })
-    .map((unit) => unit.id)
+// Units that are neither verified (a gated pass at the last pushed head) nor
+// blocked. Blocked is a recorded block or, as the reconciler decides it, an
+// unstarted unit whose dependency is blocked. Ledger only: a block the
+// reconciler derives from the forge does not count, so such a plan is
+// treated as resumable.
+const unfinishedUnits = (plan: Plan, events: ReadonlyArray<LedgerEvent>): ReadonlyArray<string> => {
+  const ownEvents = (unit: Unit) => events.filter((event) => event.unit === unit.id)
+  // The plan passed validation when it ran, so the graph is acyclic and this recursion ends.
+  const isBlocked = (unit: Unit): boolean => {
+    const own = ownEvents(unit)
+    if (own.some((event) => event.type === "blocked")) return true
+    if (own.some((event) => event.type === "started")) return false
+    return plan.units.some((dependency) => unit.depends_on.includes(dependency.id) && isBlocked(dependency))
+  }
+  const isVerified = (unit: Unit): boolean => {
+    const own = ownEvents(unit)
+    const pushed = own.filter((event) => event.type === "pushed").at(-1)
+    return own.some((event) => event.type === "gated" && event.result === "pass" && pushed !== undefined && event.head === pushed.head)
+  }
+  return plan.units.filter((unit) => !isBlocked(unit) && !isVerified(unit)).map((unit) => unit.id)
+}
 
 type Resumability = { readonly kind: "finished"; readonly reason: string } | { readonly kind: "resumable"; readonly reason: string }
 
@@ -114,7 +123,8 @@ const resumability = (planPath: string, id: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    if (!(yield* fs.exists(planPath))) return { kind: "finished", reason: `${planPath} is gone` } satisfies Resumability
+    // Another branch or checkout may still hold the file and resume from this state.
+    if (!(yield* fs.exists(planPath))) return { kind: "resumable", reason: `${planPath} is not there, and another branch or checkout may still run it` } satisfies Resumability
     const loaded = yield* loadPlan(planPath).pipe(Effect.result)
     if (Result.isFailure(loaded)) return { kind: "resumable", reason: `cannot tell whether ${planPath} still runs this plan: ${loaded.failure._tag}` } satisfies Resumability
     const { plan } = loaded.success
@@ -127,7 +137,7 @@ const resumability = (planPath: string, id: string) =>
       ? ({ kind: "finished", reason: "every unit is verified or blocked" } satisfies Resumability)
       : ({
           kind: "resumable",
-          reason: `${planPath} still has id ${id} and ${unfinished.join(", ")} can still run; give the plan a new id or let it finish first`
+          reason: `${planPath} still has id ${id} and ${unfinished.join(", ")} can still run`
         } satisfies Resumability)
   })
 
@@ -177,7 +187,9 @@ const decidePurge = (root: string, id: string, force: boolean) =>
     const state = yield* resumability(marker.planPath, id)
     switch (state.kind) {
       case "resumable":
-        return { kind: "refused", reason: state.reason } satisfies Purge
+        return force
+          ? ({ kind: "allowed", reason: `--force, though ${state.reason}`, refs: yield* refsIn(marker.repo, id) } satisfies Purge)
+          : ({ kind: "refused", reason: `${state.reason}; give the plan a new id first, or pass --force to purge it anyway` } satisfies Purge)
       case "finished":
         return { kind: "allowed", reason: state.reason, refs: yield* refsIn(marker.repo, id) } satisfies Purge
       default: {
@@ -336,7 +348,7 @@ const describePlan = (report: PlanReport, apply: boolean): ReadonlyArray<string>
             ...scratch,
             `${report.id}: ${verb} runs/ and these refs (${report.purge.reason}):`,
             ...describeRefs(report.purge.refs),
-            ...(report.kept.length === 0 ? [] : [`${report.id}: kept the directory; it holds files jimmy did not write: ${report.kept.join(", ")}`])
+            ...(report.kept.length === 0 ? [] : [`${report.id}: kept the directory; it still holds: ${report.kept.join(", ")}`])
           ]
         default: {
           const exhaustive: never = report.purge

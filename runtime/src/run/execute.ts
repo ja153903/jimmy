@@ -19,6 +19,7 @@ import {
 } from "./agent.ts"
 import { blockDigest, buildAttestation, pullRequestBody } from "./attest.ts"
 import { implementBrief, reviewBrief, type BriefInput } from "./brief.ts"
+import { writeMarker } from "./clean.ts"
 import { deleteRef, fetch, git, HARDENED, isAncestor, revParse, seedClone, updateRef } from "./git.ts"
 import { observeForge } from "./observe.ts"
 import { appendEvent, readLedger, type AgentRole, type DispatchedAction, type LedgerEvent } from "./ledger.ts"
@@ -419,6 +420,8 @@ const tickBudget = (context: RunContext, events: ReadonlyArray<LedgerEvent>, act
 // under the run lock. gateIntervalMs: see Clock.
 export const runTick = (context: RunContext, planDigest: string, gateIntervalMs: number) =>
   Effect.gen(function* () {
+    // Under the lock, so a run refused for another holder never rewrites it.
+    yield* writeMarker(context.stateRoot, { planPath: context.planPath, repo: context.repo })
     yield* clearWorkDirectories(context.stateRoot)
     yield* closeOrphanedRuns(context)
     const events = yield* readLedger(context.ledgerPath)

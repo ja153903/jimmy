@@ -426,10 +426,15 @@ describe("jimmy run crash recovery", () => {
     const holder = spawn("sleep", ["60"])
     try {
       writeFileSync(join(dir, "state", "jimmy", "demo", "lock"), String(holder.pid))
+      // The holder's marker; a refused run must not overwrite it.
+      const markerPath = join(dir, "state", "jimmy", "demo", "plan.json")
+      const holderMarker = JSON.stringify({ planPath: "/elsewhere/plan/plan.yaml", repo: "/elsewhere" })
+      writeFileSync(markerPath, holderMarker)
       const output = tick()
       expect(output.status, output.out).toBe(2)
       expect(output.out).toContain(`another jimmy run (pid ${holder.pid})`)
       expect(existsSync(join(own, "f"))).toBe(true)
+      expect(readFileSync(markerPath, "utf8")).toBe(holderMarker)
     } finally {
       holder.kill()
     }
