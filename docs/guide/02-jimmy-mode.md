@@ -22,7 +22,7 @@ flowchart TD
     J --> K
 ```
 
-The diagram shows the common routes. There are also playbooks for turning a ticket into a PR, turning a conversation into a spec, diagnosing runtime symptoms and captured traces, prototypes, visual parity, authoring and evaluating skills, autonomous runs, opening a PR, babysitting a PR or stack to merge-ready, shipping a verified stack, running a PR queue or a stack on autopilot (stopping at verified, or merging low-risk units itself), orchestrating project-scale programs, session continuity (pickup, recall, and pausing), multi-phase plans, and worktree cleanup. The [playbook directory](../../skills/jimmy/playbooks/) has the full set.
+The diagram shows the common routes. There are also playbooks for turning a ticket into a PR, turning a conversation into a spec, prototypes, authoring and evaluating skills, autonomous runs, opening a PR, babysitting a PR or stack to merge-ready, shipping a verified stack, running a PR queue or a stack on autopilot (stopping at verified, or merging low-risk units itself), orchestrating project-scale programs, session continuity (pickup, recall, and pausing), multi-phase plans, and worktree cleanup. The [playbook directory](../../skills/jimmy/playbooks/) has the full set.
 
 ## Say the goal, not the ceremony
 
