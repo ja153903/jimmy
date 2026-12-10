@@ -26,7 +26,7 @@ A finding reaches Accepted only if it passes every bar.
 
 | Bar | Reject when | Reason code |
 | --- | --- | --- |
-| Recurrence | Fewer than two independent roots, unless it is a labeled `n=1` severe gap in single-session mode | `one-off` |
+| Recurrence | Fewer than two independent roots, unless it is a labeled `n=1` severe gap with its evidence limit (any mode) | `one-off` |
 | Already covered | The target already says it, clearly and where an agent would see it. If the rule exists but is buried or contradicted, accept a wording or placement fix, not a new rule | `already-covered` |
 | Structural | A lint, schema, runtime check, or host capability could enforce it. Route to the backlog instead | `structural` |
 | Decision-changing | A future agent would read more text but act the same | `no-decision-change` |
