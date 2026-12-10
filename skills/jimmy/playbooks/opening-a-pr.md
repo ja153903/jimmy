@@ -6,7 +6,7 @@ Apply the shared [delivery requirements](../../../docs/review.md#delivery) to th
 
 Write a concise title and description around the final problem, behavior, material tradeoffs, and observed validation. Use the repository template when present.
 
-When [verification planning](../../../docs/verification.md#verification-planning) calls for visual proof, capture it on the PR build before opening the PR and keep the original for attachment. Do not leave the capture for a second pass.
+For a user-visible change, follow [visual proof](../../../docs/verification.md#visual-proof): capture and inspect it on the PR build before opening the PR, and keep the original outside `/tmp` for attachment. A UX PR opened on unit tests alone needs a second pass. When a later push changes the UI, replace the stale captures before reporting the PR updated.
 
 Create the PR through an available forge tool or CLI and attach it when the host exposes an attachment tool.
 
