@@ -2,6 +2,8 @@
 
 A directory of coding skills shared by Claude Code and Codex. This repository is the package. Edit skills directly; no build step is required.
 
+Jimmy started as a fork of pstack and has grown into its own workflow. Judgment stays in Markdown skills, while an optional runtime enforces plans, sandboxed checks, and merge gates in code. The lead verifies what its workers and reviewers hand back instead of stacking their reports. `/correct`, `/reflect`, and the eval fixtures turn a repeated miss into a pinned check. The [guide](docs/guide/README.md) explains each of these.
+
 ```text
 skills/       Skills and their references and assets
 agents/       Claude Code subagents the plugin ships
