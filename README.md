@@ -2,6 +2,8 @@
 
 A directory of coding skills shared by Claude Code and Codex. This repository is the package. Edit skills directly; no build step is required.
 
+Jimmy started as a fork of pstack and has grown into its own workflow. Judgment stays in Markdown skills, while an optional runtime enforces plans, sandboxed checks, and merge gates in code. The lead verifies what its workers and reviewers hand back instead of stacking their reports. `/correct`, `/reflect`, and the eval fixtures turn a repeated miss into a pinned check. The [guide](docs/guide/README.md) explains each of these.
+
 ```text
 skills/       Skills and their references and assets
 agents/       Claude Code subagents the plugin ships
@@ -30,7 +32,7 @@ Claude Code:
 /plugin install jimmy@jimmy
 ```
 
-Start a new chat after installation. Invoke `jimmy` in Codex or `/jimmy:jimmy` in Claude Code. If you installed from an old `plugins/dist/...` marketplace, replace that registration with the repository root. Keep one Jimmy installation per host. After replacing one, check the effective settings as [setup](docs/guide/01-setup.md#after-replacing-jimmy) describes.
+Start a new chat after installation. Invoke `jimmy` in Codex or `/jimmy:jimmy` in Claude Code. If you installed from an old `plugins/dist/...` marketplace, replace that registration with the repository root. Keep one Jimmy installation per host. After replacing one, ask Jimmy to check the effective settings, as [setup](docs/guide/01-setup.md#after-replacing-an-older-install) shows.
 
 ## How to use it
 
@@ -59,11 +61,11 @@ Give Jimmy a goal and a way to check it. It picks the playbook, verifies on the 
 
 Independent review runs whenever a change alters behavior. Edits that touch retries, identity, ownership, cancellation, permissions, migrations, or shared state also get a contract challenge before the first edit and a deep-tier reviewer. Units of a confirmed plan skip the separate challenge unless you ask for one or the unit is ambiguous, because the spec fixes their contract and the deep-tier reviewer checks it against the diff. A review that only read code is labelled `static` in every report. Jimmy never posts replies or resolves threads without your authority for that action. It merges only units the approved plan marks auto-merge, and anything else only with your approval by name.
 
-Optional reviewer settings, such as counts and models, live in a TOML file described in [settings](docs/efficiency.md#settings). The [guide](docs/guide/README.md) has more prompts and the reasoning behind each habit.
+Optional reviewer settings, such as counts and models, live in a TOML file described in [settings](docs/efficiency.md#settings). The [guide](docs/guide/README.md) is the human tour: what sets Jimmy apart from pstack, the one-PR and spec-to-stack loops, steering prompts, and how to harden Jimmy with `/correct`, `/reflect`, and evals.
 
 ## Use and maintain
 
-Start with [Jimmy](skills/jimmy/SKILL.md). Read the [efficiency rules](docs/efficiency.md) for task-wide budgets and capability fallbacks, and the [delegate contract](docs/delegation.md) when delegating. The [guide](docs/guide/README.md) covers the collection.
+Start with [Jimmy](skills/jimmy/SKILL.md). Read the [efficiency rules](docs/efficiency.md) for task-wide budgets and capability fallbacks, and the [delegate contract](docs/delegation.md) when delegating. The [principle index](skills/jimmy/references/principles/README.md) lists the code principles agents load.
 
 Edit `skills/` and supporting resources directly. Instructions use the current session's available tools. Agent briefs do not register host roles. Model selection, history access, cloud execution, and scheduling depend on the host's actual capabilities. Optional reviewer settings live in a TOML file described in [settings](docs/efficiency.md#settings) and validated by [its schema](docs/settings.schema.json).
 

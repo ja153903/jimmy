@@ -35,7 +35,7 @@ Read [settings](#settings) only when selecting a delegate. Default to inheritanc
 
 ## Settings
 
-Jimmy settings are optional. Load them lazily: read the file at the decision that uses it (choosing a delegate model, a reviewer model, or a reviewer count or round limit), never at workflow start, and reuse the parsed values for the rest of the task. Look only at the path in `JIMMY_SETTINGS`, else `~/.config/jimmy/settings.toml`. A missing file means defaults. A file that fails to parse, or a value outside [the settings schema](settings.schema.json), means defaults for the affected key; report the invalid key once.
+Jimmy settings are optional. After the user replaces or reinstalls Jimmy, run [After replacing Jimmy](#after-replacing-jimmy) once. Load them lazily: read the file at the decision that uses it (choosing a delegate model, a reviewer model, or a reviewer count or round limit), never at workflow start, and reuse the parsed values for the rest of the task. Look only at the path in `JIMMY_SETTINGS`, else `~/.config/jimmy/settings.toml`. A missing file means defaults. A file that fails to parse, or a value outside [the settings schema](settings.schema.json), means defaults for the affected key; report the invalid key once.
 
 ```toml
 [review]
@@ -53,6 +53,15 @@ Precedence, highest first:
 4. The host's inherited model and this policy's defaults.
 
 Use a setting only when the host exposes the named model; otherwise inherit and disclose the substitution. Settings tune cost and count. They never waive a required review, a contract challenge, or a repository check.
+
+### After replacing Jimmy
+
+When the user says this installation replaced another Jimmy package, or asks whether old preferences still apply, run this check once. It is the one time Jimmy reads settings outside a delegate or reviewer choice, and the one time it looks at a second path: the previous config, at the location the user or the old package's documentation gives.
+
+- **Settings file.** Name the file this installation reads, from the path rule above. Preferences carry over only as `[review]` keys valid under the schema. A config at any other path carries nothing.
+- **Unrepresented preferences.** List legacy preferences with no schema key, such as role-specific models, budgets, and review options beyond reviewer count, rounds, and tier models. Nothing reads them.
+- **Silent defaults.** If the old config exists but the file above is missing, Jimmy runs on defaults. An invalid key falls back alone. Report which keys run on defaults instead of assuming the old preferences apply.
+- **Effective model.** Run one delegated task and report the model and effort the host shows for it. If the host shows neither, report that gap rather than an assumed value.
 
 ## Verification and finish
 
