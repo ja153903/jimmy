@@ -65,6 +65,8 @@ Use repository severity conventions. Otherwise use P0 for an immediate critical 
 
 Apply the findings filter. Under `correctness`, omit taste-only findings. Under `all`, require the same concrete cost or repository rule for maintainability feedback. Discard subjective preferences and unsupported speculation. Keep material unresolved security, migration, concurrency, or data-loss risks visible with the exact missing evidence. Do not present those risks as confirmed defects.
 
+To act on comments other reviewers or bots left on an open PR, use [Comment triage](../jimmy/playbooks/babysit.md#comment-triage).
+
 ### Complete the review
 
 Recheck fixes and affected behavior after authorized edits. Refresh the relevant diff and evidence after head, base, or working-tree changes. Do not restart an entire panel unless the change warrants it.
