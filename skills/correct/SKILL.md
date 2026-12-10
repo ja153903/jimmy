@@ -29,7 +29,7 @@ Start from what the operator supplied. Then look within the same scope for match
 Give each candidate exactly one verdict:
 
 - **Repository class.** It happened at least twice across independent commits, PRs, threads, or sessions, and the cause lives in this repo. In targeted mode, one verified high-severity incident the operator named also counts.
-- **Workflow lesson.** It repeats because of how the agent operates, not because of the repo: polling child agents, skipping visual proof on UX PRs, pushing past a reviewer's `ISSUES`. Leave the repo alone and write a handoff for `/reflect` with the citations.
+- **Workflow lesson.** It repeats because of how the agent operates, not because of the repo: polling child agents, skipping visual proof on UX PRs, pushing past a reviewer's `ISSUES`. Leave the repo alone and write a handoff for `/reflect` with the citations, in the [shape it expects](../reflect/SKILL.md#1-pick-the-input).
 - **Already guarded.** An existing passing check covers it and was bypassed once. Report the check. Add nothing.
 - **One-off.** A single anecdote or nitpick. Reject it in one line. Permanent ceremony for a one-off is a cost, not a fix.
 

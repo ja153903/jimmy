@@ -35,6 +35,17 @@ Use this before an expensive-to-reverse ownership, interface, or data-model chan
 
 Use a focused experiment for uncertainty sketches cannot answer. Use [arena](../../docs/efficiency.md#arena) only when competing implementations are justified or requested. Stop at the sketch only when the user asked for a design checkpoint. If evidence invalidates the chosen design, revise the affected decision; do not restart exploration. Report the chosen shape, the material tradeoff, and verification.
 
+## Unmatched tasks
+
+When no playbook fits, scale the framing to the risk rather than inventing a process.
+
+- Large migrations, cross-service rewrites, and multi-PR programs go to [intake](playbooks/intake.md), then [multi-phase plan](playbooks/multi-phase-plan.md).
+- A reversible, single-stream task, such as a spec walkthrough, a notebook change, or a read-only audit table, needs a line or two: the checkable finish condition, the deliverable's shape, and the check you will run. Then do it.
+- Multi-step work with uncertain tooling or external writes gets a 3 to 5 step plan first: the done predicate, the steps, the check, and where approval is needed. Fill open choices with defaults and checkpoint once before long execution or irreversible writes.
+- When an audit or triage doesn't say shortlist or everything, show the full deduplicated inventory before proposing cuts. Ask one short question only for a user-owned fact the evidence can't settle.
+- Tool writes follow [external actions](../../docs/review.md#external-actions), and code changes still meet the review policy. Verify the produced artifact itself, for example by reconciling counts or reading back created records. Keep evidence in the [evidence block](../../docs/verification.md#evidence-records); hours of unattended work use [autonomous run](playbooks/autonomous-run.md).
+- If the operator pushes back or two attempts miss, re-plan with them. A one-off workflow is not a new playbook; only a shape that recurs across sessions goes to [reflect](../reflect/SKILL.md).
+
 ## Working with the user
 
 - **Ask before inferring user-owned facts.** When the deliverable depends on scope, target repository, date or term, audience, or format, and the only evidence is an older artifact, ask one short question before producing it. Check time-sensitive facts (current term, whether a tool or service still exists) against the present, not old files.
@@ -45,12 +56,12 @@ Use a focused experiment for uncertainty sketches cannot answer. Use [arena](../
 
 ## Principles
 
-When writing or reshaping code, apply [Functional Composition](references/principles/functional-composition.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. When the user names a principle or a rule would settle an open decision, use the [principle index](../../docs/guide/08-principles.md#the-25-briefly) to open the matching reference. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
+When writing or reshaping code, apply [Functional Composition](references/principles/functional-composition.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. The other principles load from the playbooks and skills where their decision comes up. When the user steers by a principle name, open it from the [principle index](../../docs/guide/08-principles.md#the-seven-briefly). Name a principle in a reply only next to the decision or code shape it changed. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
 
 ## Verification
 
 During planning for any behavioral change, read and apply [verification planning](../../docs/verification.md#verification-planning), including [network failure and recovery](../../docs/verification.md#network-failure-and-recovery) for network-dependent journeys.
 
-Large migrations can use [figure-it-out](playbooks/figure-it-out.md); rebuilding recent context across chats uses [recall](playbooks/recall.md); sustained autonomous work can use [autonomous run](playbooks/autonomous-run.md) or [orchestrate](playbooks/orchestrate.md). These routes retain the available capabilities, task-wide budgets, and user authorization.
+Large migrations follow [unmatched tasks](#unmatched-tasks); resuming work, rebuilding recent context, or pausing uses [session continuity](playbooks/session-continuity.md); sustained autonomous work can use [autonomous run](playbooks/autonomous-run.md) or [orchestrate](playbooks/orchestrate.md). These routes retain the available capabilities, task-wide budgets, and user authorization.
 
 Verify the actual artifact, and reuse a check while its inputs are unchanged instead of repeating it for each phase. Record the contract, checks, and reviews in the [evidence block](../../docs/verification.md#evidence-records) for the delivered tree. Report PASS, ISSUES, or BLOCKED, the outcome, commands and observed results, and any unresolved limit. Also report the review trigger decision and how independent review ran (or that it is missing). Do not claim measured performance improvements without measurement.

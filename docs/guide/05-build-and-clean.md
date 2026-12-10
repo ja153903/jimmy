@@ -66,17 +66,11 @@ the unslop pass in /technical-writing the readme changes, no emdashes
 
 You'll develop your own shorthand. The skill reads intent fine from terse prompts like `unslop that, tighten it`.
 
-## Strip the comments with `/no-comments`
+## Comments get checked in review
 
-Comments need their own pass, and not from the agent that wrote them. An author defends its comments the way you'd defend yours. So before review, hand them to fresh eyes:
+Comments need a reader who didn't write them. An author defends its own comments. So the comment check lives in [`/pr-review`](../../skills/pr-review/SKILL.md#check-comments), which runs during the final diff review. It flags narration, stale comments, commented-out code, and suppressions that hide a real bug. It keeps why and invariant notes, external constraints, public API docs, license headers, and tool directives. When a comment claims a rule like "do not remove", the review checks whether the rule is real and recommends a type, test, or lint to hold it, with `/correct` for a recurring class.
 
-```text
-/no-comments the diff
-```
-
-[`/no-comments`](../../skills/no-comments/SKILL.md) spawns [Comment Sicko](../comment-review.md), a read-only reviewer with a short keep list: license headers, doc comments on a public API, links that explain what code can't, behavior forced by an external dependency you can't reshape. Everything else goes. A surprise in your own code gets no such pass. The comment comes back as a refactor flag, and `/no-comments` fixes the flags it accepts at the root cause. When a comment claims a constraint, "do not remove", the skill offers to encode the claim as a type, test, or lint. Either way, the comment comes out.
-
-The division of labor is worth keeping straight. `/deslop` cleans slop out of the code, the unslop pass in `/technical-writing` cleans it out of prose, and `/no-comments` hands the comments to a reviewer who didn't write them.
+The division of labor is worth keeping straight. `/deslop` cleans slop out of the code, the unslop pass in `/technical-writing` cleans it out of prose, and `/pr-review` judges the comments.
 
 **Pitfall:** cleanup is not optional polish. A diff with narrating comments and defensive dead weight reads as unfinished to reviewers, and the extra code is where the next bug hides. If the diff feels padded, say `deslop it` before you commit, not after review calls it out.
 

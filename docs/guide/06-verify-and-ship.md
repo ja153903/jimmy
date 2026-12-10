@@ -1,6 +1,6 @@
 # Verify the result and open a PR
 
-"It compiles" is not evidence. The [Prove It Works principle](../../skills/jimmy/references/principles/prove-it-works.md) makes the agent check the real artifact before it reports success, and your job is to make "the real artifact" checkable. This page covers stating a finish condition, vetting a measured number, giving agents a way to drive your app, opening the PR, and driving it to merged.
+"It compiles" is not evidence. [Verification](../verification.md) makes the agent check the real artifact before it reports success, and your job is to make "the real artifact" checkable. This page covers stating a finish condition, vetting a measured number, giving agents a way to drive your app, opening the PR, and driving it to merged.
 
 Verification is the slowest step in most agent work, because it's the step that usually waits on a human. Make the agent able to do it, and you stop being the bottleneck. Skip it, and running more agents only gets you more unchecked work to review.
 
@@ -44,7 +44,7 @@ the benchmark checklist vet the export speedup before it goes in the pr
 6. Does it matter end to end, on the path a user waits on?
 7. Did the work actually happen inside the timed region?
 
-The verdict comes back as faster, slower, no measurable difference, or inconclusive, with the run count, range, and limiter. It says inconclusive when it can't name the limiter or a side ran untuned. `/jimmy` already runs the checklist inside the Perf issue playbook, including its sustained optimization loop, so you type it yourself when you measured something outside them, or when someone else's number looks too good. It's the working form of the [Explain the Number principle](../../skills/jimmy/references/principles/explain-the-number.md).
+The verdict comes back as faster, slower, no measurable difference, or inconclusive, with the run count, range, and limiter. It says inconclusive when it can't name the limiter or a side ran untuned. `/jimmy` already runs the checklist inside the Perf issue playbook, including its sustained optimization loop, so you type it yourself when you measured something outside them, or when someone else's number looks too good.
 
 ## Give agents a way to drive your app
 
@@ -81,7 +81,7 @@ An open PR starts collecting blockers immediately. Checks fail, reviewers commen
 /jimmy babysit this pr. get it green.
 ```
 
-Babysit watches the PR with `gh` on GitHub, or the Origin CLI when it's available, and takes blockers in order: conflicts, then review threads, then CI. Every known fix batches into one push, so the checks restart once instead of after every fix. The comment triage is skeptical, because humans and bots file real catches and noise in the same list. A real finding gets a fix, and noise gets dismissed with the disproof posted on the thread. When all you want is status, ask smaller and Babysit answers without starting the loop:
+Babysit reads the PR with `gh`, lets the host watcher wake it, and takes blockers in order: conflicts, then review threads, then CI. Every known fix batches into one push, so the checks restart once instead of after every fix. The comment triage is skeptical, because humans and bots file real catches and noise in the same list. A real finding gets a fix, and noise gets dismissed with the disproof, drafted in the report unless you authorized replies. When all you want is status, ask smaller and Babysit answers without starting the loop:
 
 ```text
 /jimmy check on pr 123. anything outstanding?
@@ -97,6 +97,6 @@ Green is not the same as safe. When you're ready to land, say so:
 /jimmy land the stack.
 ```
 
-The [Shipping playbook](../../skills/jimmy/playbooks/shipping.md) verifies each PR independently before it arms anything. One fresh agent per PR proves the behavior live, and the agent that judges a change is never the one that wrote it. Then Shipping lands only the contiguous verified run from the bottom, one PR at a time through GitHub by default or Origin when its CLI is available, and reports the first PR that breaks the chain. A verified PR sitting above an unverified one waits, because merging it would pull the gap in underneath.
+The [Shipping playbook](../../skills/jimmy/playbooks/shipping.md) lands only what you asked it to land. It gates the live head first, with `jimmy gate` for a plan-backed PR or the same checks through `gh` for an ad-hoc one, and holds on any required check that hasn't reported. Then it merges the way the repo does, through its merge queue or its allowed merge method, and reads the PR back to confirm it actually merged. A stack lands from the bottom, one PR at a time, and stops at the first PR that fails the gate.
 
 Next: [Run work while you sleep](./07-overnight.md).
