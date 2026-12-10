@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 import { Duration, Effect, FileSystem, Path } from "effect"
 import type { Plan } from "../plan/schema.ts"
 import { agentEnvironment } from "./agent.ts"
+import { stateDirectory, writeMarker } from "./clean.ts"
 import type { RunContext } from "./execute.ts"
 import { repositoryRoot } from "./git.ts"
 
@@ -30,10 +31,10 @@ export const runContext = (input: {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const home = homedir()
-    const stateHome = process.env.XDG_STATE_HOME ?? path.join(home, ".local", "state")
-    const stateRoot = path.join(stateHome, "jimmy", input.plan.id)
+    const stateRoot = path.join(stateDirectory(path), input.plan.id)
     yield* fs.makeDirectory(stateRoot, { recursive: true })
     const repo = yield* repositoryRoot(path.resolve(input.planDir))
+    yield* writeMarker(stateRoot, { planPath: path.resolve(input.planPath), repo })
     return {
       plan: input.plan,
       planPath: input.planPath,

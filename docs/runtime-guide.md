@@ -185,6 +185,7 @@ The runtime does not support replanning yet. Each unit's `started` event records
 2. Give the plan a new `id`. Its units get new branches (`jimmy/<new-id>/P1`), so the old branches and PRs do not get in the way. If the spec changed, update `spec.sha256`, `approved_by`, and `approved_at`.
 3. Commit, push, and run again.
 4. Close the old PRs.
+5. Reclaim the old id's state and refs: `jimmy clean --plan <old-id> --all`, then again with `--apply`.
 
 Every unit runs again, verified ones included, so a restart spends again.
 
@@ -199,6 +200,9 @@ Merge only after every unit in the stack is verified, and merge bottom first: P1
 | The ledger, the run's memory | `ledger.jsonl` beside the plan. Append-only; never edit it. |
 | Agent clones, verify clones, briefs and outputs | `${XDG_STATE_HOME:-~/.local/state}/jimmy/<plan id>/` |
 | The run lock | `lock` in that directory |
+| Which plan file and repository made that directory | `plan.json` in that directory |
+| The runtime's refs | `refs/jimmy/<plan id>/` in your repository |
+| Cleanup | `jimmy clean` previews crash leftovers; `--apply` removes them. `--plan <id> --all` also removes `runs/` and the refs once the plan cannot resume. |
 | Unit branches | `jimmy/<plan id>/<unit id>` on `origin` |
 | Each PR's attestation | A `jimmy-attestation` block in the PR body, written by the runtime |
 

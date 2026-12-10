@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -400,6 +400,40 @@ describe("jimmy run crash recovery", () => {
 
   const appendLedger = (event: Record<string, unknown>) =>
     writeFileSync(join(repo, "plan", "ledger.jsonl"), `${ledgerText()}${JSON.stringify({ unit: "P1", revision: 1, at: "2026-12-07T18:00:00Z", ...event })}\n`)
+
+  const leftover = (plan: string) => {
+    const path = join(dir, "state", "jimmy", plan, "clones", "stale")
+    mkdirSync(path, { recursive: true })
+    writeFileSync(join(path, "f"), "x")
+    return path
+  }
+
+  it("sweeps its own plan's crash leftovers at the start of a tick, and no other plan's", { timeout: 120_000 }, () => {
+    const own = leftover("demo")
+    const other = leftover("other")
+    expect(tick().status).toBe(0)
+    expect(existsSync(own)).toBe(false)
+    expect(existsSync(join(other, "f"))).toBe(true)
+    // The marker jimmy clean reads to tell whether the plan can still resume.
+    expect(JSON.parse(readFileSync(join(dir, "state", "jimmy", "demo", "plan.json"), "utf8"))).toEqual({
+      planPath: join(realpathSync(repo), "plan", "plan.yaml"),
+      repo: realpathSync(repo)
+    })
+  })
+
+  it("sweeps nothing while another live run holds the plan lock", { timeout: 120_000 }, () => {
+    const own = leftover("demo")
+    const holder = spawn("sleep", ["60"])
+    try {
+      writeFileSync(join(dir, "state", "jimmy", "demo", "lock"), String(holder.pid))
+      const output = tick()
+      expect(output.status, output.out).toBe(2)
+      expect(output.out).toContain(`another jimmy run (pid ${holder.pid})`)
+      expect(existsSync(join(own, "f"))).toBe(true)
+    } finally {
+      holder.kill()
+    }
+  })
 
   it("fails a run an earlier process left without an outcome, then carries on", { timeout: 120_000 }, () => {
     expect(tick().status).toBe(0)

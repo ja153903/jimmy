@@ -35,6 +35,9 @@ export type CheckKind = typeof CheckKind.Type
 
 const Slug = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)))
 
+export const PlanId = Slug
+export type PlanId = typeof PlanId.Type
+
 // Approval fields stay raw text here. Whether they form a complete approval is
 // rule 1's question, so a partial approval is reported with every other failure.
 const ApprovalText = Schema.optionalKey(Schema.NullOr(Schema.String))
@@ -61,7 +64,7 @@ export type Unit = typeof Unit.Type
 
 export const Plan = Schema.Struct({
   version: Schema.Literal(1),
-  id: Slug,
+  id: PlanId,
   revision: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1))),
   spec: Schema.Struct({
     path: Schema.NonEmptyString,

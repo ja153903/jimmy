@@ -66,6 +66,16 @@ How it keeps agents from changing the outcome:
 
 - **One runtime per plan, and a crash recovers by running again.** A run holds a lock file in the plan's state directory across its ticks; a second `jimmy run` exits 2 while the first is alive, and a lock whose process is gone is taken over. A tick first records any agent run an earlier process left without an outcome as `abandoned`: the unit retries it, and it never counts toward the two failures that block a unit. A push that landed before the runtime could record it is recorded on the retry instead of blocking the unit.
 
+`jimmy clean` reclaims what runs leave in the state directory. It only previews unless you pass `--apply`:
+
+```sh
+node src/cli.ts clean                                  # list crash leftovers for every plan
+node src/cli.ts clean --apply                          # remove them
+node src/cli.ts clean --plan <id> --all --apply        # also remove runs/ and refs/jimmy/<id>/
+```
+
+By default it removes only scratch: `clones/`, `review/`, `verify/`, and lock files whose process is gone. It removes them while holding the plan's lock, so it skips a plan whose run is alive. `--all` also removes the plan's `runs/` records and its `refs/jimmy/<id>/` refs, in the repository the run recorded. It does this only when the plan cannot resume: its plan file is gone, the file now carries another id, or the ledger shows every unit verified or blocked. Otherwise it exits 2 and removes nothing. State made before runs recorded their plan file needs `--force`. It never touches the ledger, branches, remote-tracking refs, or files jimmy did not write.
+
 Limits: a secret outside the denied paths is readable by agents, and the runtime pushes whatever an agent commits, so the review and the gate are what see a leaked file. Whether the macOS keychain is reachable from the sandbox is unverified. The review mode is always recorded as `static`, because the runtime cannot observe what a reviewer executed. Verify commands cannot write outside their checkout, so a tool that needs a cache in your home directory fails there.
 
 ## Roadmap
