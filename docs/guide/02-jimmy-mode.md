@@ -22,7 +22,7 @@ flowchart TD
     J --> K
 ```
 
-The diagram shows the common routes. There are also playbooks for turning a ticket into a PR, turning a conversation into a spec, prototypes, authoring and evaluating skills, autonomous runs, opening a PR, babysitting a PR or stack to merge-ready, shipping a verified stack, running a PR queue or a stack on autopilot (stopping at verified, or merging low-risk units itself), orchestrating project-scale programs, session continuity (pickup, recall, and pausing), multi-phase plans, and worktree cleanup. The [playbook directory](../../skills/jimmy/playbooks/) has the full set.
+The diagram shows the common routes. There are also playbooks for turning a ticket into a PR, turning a conversation into a spec, prototypes, authoring and evaluating skills, autonomous runs, opening a PR, babysitting a PR or stack to merge-ready, shipping a verified stack, running a PR queue or a stack on autopilot (stopping at verified, or merging low-risk units itself), orchestrating project-scale programs, session continuity (pickup, recall, and pausing), and multi-phase plans. The [playbook directory](../../skills/jimmy/playbooks/) has the full set.
 
 ## Say the goal, not the ceremony
 
@@ -103,13 +103,7 @@ When the work has to stay local, ask for a worktree up front:
 
 Each task in its own branch and worktree means no agent stomps another's files. Worktrees cost disk and machine resources, so a laptop runs only a handful at once. The [Opening a PR playbook](../../skills/jimmy/playbooks/opening-a-pr.md) already works from a worktree for code changes, so mostly you only say this when a specific base or location matters.
 
-Worktrees accumulate. When disk gets tight, ask:
-
-```text
-/jimmy what's eating my disk? prune the worktrees that are safe to prune.
-```
-
-The [Worktree cleanup playbook](../../skills/jimmy/playbooks/worktree-cleanup.md) classifies every worktree by merge state, uncommitted work, and which chats still touch it. It deletes only what that evidence clears and pauses for your call on anything holding uncommitted work.
+Your host cleans up the worktrees it creates. What `jimmy run` leaves behind, you reclaim with `jimmy clean`. It shows what would go and removes it only with `--apply`. See the [runtime guide](../runtime-guide.md#where-things-live).
 
 ## Leave it running
 

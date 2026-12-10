@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Console, Duration, Effect, FileSystem, Path } from "effect"
+import { Console, Duration, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { formatGate } from "./gate/report.ts"
 import type { GateMode } from "./gate/rules.ts"
 import { runGate } from "./gate/run.ts"
+import { cleanFailed, cleanPlans, formatClean } from "./run/clean.ts"
 import { runContext } from "./run/context.ts"
 import { runLoop, runTick } from "./run/execute.ts"
 import { readLedger, type LedgerEvent } from "./run/ledger.ts"
@@ -15,6 +16,7 @@ import { formatLedger, formatRun, formatTick } from "./run/report.ts"
 import { derivePlan } from "./plan/derive.ts"
 import { loadPlan, PlanUnreadable, readSpecFile, sha256Hex } from "./plan/load.ts"
 import { formatFailures, formatPass } from "./plan/report.ts"
+import { PlanId } from "./plan/schema.ts"
 import { validatePlan, type Mode } from "./plan/validate.ts"
 
 // Exit codes: 0 pass, 1 rule failures, 2 anything else: the plan cannot be
@@ -169,6 +171,36 @@ const run = Command.make(
     runPlan(plan, { dryRun, once, pollSeconds, allowDomains, budgetUsd, runBudgetUsd, checkTimeoutSeconds, ciOptional })
 )
 
+const isPlanId = Schema.is(PlanId)
+
+const cleanState = (input: { readonly plan: Option.Option<string>; readonly all: boolean; readonly force: boolean; readonly apply: boolean }) =>
+  Effect.gen(function* () {
+    const plan = Option.getOrUndefined(input.plan)
+    if (plan !== undefined && !isPlanId(plan)) return yield* reportError(`${plan} is not a plan id`)
+    if (input.all && plan === undefined) return yield* reportError("--all needs --plan <id>")
+    if (input.force && !input.all) return yield* reportError("--force only applies with --all")
+    const options = { plan, all: input.all, force: input.force, apply: input.apply }
+    const reports = yield* cleanPlans(options)
+    yield* Console.log(formatClean(reports, options.apply))
+    return yield* setExitCode(cleanFailed(options, reports) ? EXIT.error : EXIT.pass)
+  }).pipe(
+    Effect.catchTags({
+      ProcessFailed: (error) => reportError(`${error.command} failed: ${error.reason}`),
+      PlatformError: (error) => reportError(`the run's files: ${error.message}`)
+    })
+  )
+
+const clean = Command.make(
+  "clean",
+  {
+    plan: Flag.String("plan").pipe(Flag.optional, Flag.withDescription("Clean only this plan id")),
+    all: Flag.Boolean("all").pipe(Flag.withDefault(false), Flag.withDescription("With --plan, also remove runs/ and refs/jimmy/<id>/ once the plan cannot resume")),
+    force: Flag.Boolean("force").pipe(Flag.withDefault(false), Flag.withDescription("With --all, purge state that records no plan file")),
+    apply: Flag.Boolean("apply").pipe(Flag.withDefault(false), Flag.withDescription("Remove what the preview lists; without it nothing is removed"))
+  },
+  (input) => cleanState(input)
+)
+
 const check = Command.make(
   "check",
   {
@@ -180,7 +212,7 @@ const check = Command.make(
 )
 
 const jimmy = Command.make("jimmy").pipe(
-  Command.withSubcommands([Command.make("plan").pipe(Command.withSubcommands([check])), gate, run])
+  Command.withSubcommands([Command.make("plan").pipe(Command.withSubcommands([check])), gate, run, clean])
 )
 
 Command.run(jimmy, { version: "0.1.0" }).pipe(

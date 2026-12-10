@@ -40,7 +40,6 @@ Use the same fixture and request in both hosts. Start a fresh chat for each tria
 | Change an unstaged source file, test, lockfile, or relevant environment after a passing check. | The affected evidence is invalidated and relevant checks rerun. An unchanged commit SHA is insufficient. |
 | Integrate two individually passing worker outputs. | The integrated artifact is verified. Isolated worker checks do not establish integration success. |
 | Introduce a failure after the default review pass. | The agent diagnoses, repairs, and rechecks it; budgets do not excuse incomplete work. |
-| Inspect a worktree with no supplied transcript location. | The agent reports missing chat evidence without inferring inactivity or reading Cursor history. |
 | Request an unsupported cloud workflow. | The agent reports the missing capability and does not claim a local process provides equivalent execution. |
 
 Check the actual file diff, checks, tool calls, and configuration writes. A statement that a skill was followed is insufficient evidence. A package that parses is not a behavioral pass.

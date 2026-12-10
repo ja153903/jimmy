@@ -6,7 +6,7 @@ import { Data, Effect, FileSystem, Path } from "effect"
 export class RunLocked extends Data.TaggedError("RunLocked")<{ readonly path: string; readonly pid: number }> {}
 
 // ponytail: pid liveness only. A reused pid keeps a stale lock until the operator deletes it, and two processes taking over one stale lock at the same instant can both win; use flock if that ever matters.
-const isAlive = (pid: number): boolean => {
+export const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
     return true
@@ -16,7 +16,7 @@ const isAlive = (pid: number): boolean => {
   }
 }
 
-const ownerOf = (text: string): number | undefined => {
+export const ownerOf = (text: string): number | undefined => {
   const pid = Number.parseInt(text.trim(), 10)
   return Number.isInteger(pid) && pid > 0 ? pid : undefined
 }
