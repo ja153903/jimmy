@@ -68,7 +68,7 @@ You'll develop your own shorthand. The skill reads intent fine from terse prompt
 
 ## Comments get checked in review
 
-Comments need a reader who didn't write them. An author defends its own comments. So the comment check lives in [`/pr-review`](../../skills/pr-review/SKILL.md#check-comments), which runs on every final diff. It flags narration, stale comments, commented-out code, and suppressions that hide a real bug. It keeps why and invariant notes, external constraints, public API docs, license headers, and tool directives. When a comment claims a rule like "do not remove", the review checks whether the rule is real and recommends a type, test, or lint to hold it, with `/correct` for a recurring class.
+Comments need a reader who didn't write them. An author defends its own comments. So the comment check lives in [`/pr-review`](../../skills/pr-review/SKILL.md#check-comments), which runs during the final diff review. It flags narration, stale comments, commented-out code, and suppressions that hide a real bug. It keeps why and invariant notes, external constraints, public API docs, license headers, and tool directives. When a comment claims a rule like "do not remove", the review checks whether the rule is real and recommends a type, test, or lint to hold it, with `/correct` for a recurring class.
 
 The division of labor is worth keeping straight. `/deslop` cleans slop out of the code, the unslop pass in `/technical-writing` cleans it out of prose, and `/pr-review` judges the comments.
 
