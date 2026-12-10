@@ -34,7 +34,7 @@ For sustained improvement of one number, Perf issue has a [sustained optimizatio
 
 Both perf paths run [the benchmark checklist](../../skills/jimmy/playbooks/perf-issue.md#benchmark-checklist) on their numbers. A single fix vets its baseline and every number after it, and sustained optimization vets its harness before freezing it. [Verify and ship](./06-verify-and-ship.md#vet-a-measured-number-with-the-benchmark-checklist) shows when to type it yourself.
 
-Sometimes you want the cause before any fix. For a live symptom, such as a leak, an idle CPU spin, or a visual glitch, the [Runtime forensics playbook](../../skills/jimmy/playbooks/runtime-forensics.md) instruments the running process. For a profile you already captured, the [Trace forensics playbook](../../skills/jimmy/playbooks/trace-forensics.md) reads the artifact and maps the hot frame to source. Both return a diagnosis, not a fix:
+Sometimes you want the cause before any fix. For slowness or memory growth, the [Perf issue playbook](../../skills/jimmy/playbooks/perf-issue.md#diagnosis-only) has a diagnosis-only mode: it reads the profile you captured, or takes one, and maps the hot frame to source. For an alert or a failing test, [Investigation](../../skills/jimmy/playbooks/investigation.md) lines the signal up against recent deploys and flags. Both return a diagnosis, not a fix:
 
 ```text
 /jimmy here's a cpuprofile from the slow startup. tell me where the time goes and which source lines own it. no fix yet.

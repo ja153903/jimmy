@@ -2,12 +2,25 @@
 
 Tie the change to measurement. The lead owns the baseline, implementation, and comparison.
 
+When the request is only to find the cause, use [Diagnosis only](#diagnosis-only) instead of the steps below.
+
 1. Capture the actual slow path and baseline. Use [benchmark checklist](perf-issue.md#benchmark-checklist) before acting on or reporting measured differences.
 2. Find the limiter. Prefer removing unnecessary work, reusing valid work, and reducing frequency before concurrency or a cheaper implementation.
 3. Implement one hypothesis at a time and verify outputs as well as timing. Delegate only independent experiments within the shared [budget](../../../docs/efficiency.md). A function boundary does not require an architecture panel.
 4. Compare equivalent runs, including failures and retries. Report inconclusive results when measurement cannot support a difference. Keep the raw evidence.
 
 Use [Opening a PR](opening-a-pr.md) when PR delivery is in scope. Report the measurement, method, limiter, verified behavior, and limitations. To keep pushing one metric toward a target, use [sustained optimization](#sustained-optimization).
+
+#### Diagnosis only
+
+Use this when the user wants the cause of slowness or memory growth and has not asked for a change. The goal is a cited diagnosis: which code owns the cost, and how sure you are. Stay read-only. No edits, commits, or PRs until the user authorizes a fix.
+
+1. Start from a real signal. If the user handed you a CPU profile, heap snapshot, trace, or flamegraph, that capture is the dataset, so read it rather than re-run it. If there is no capture, take one with the stack's own profiler or runtime instrumentation before reading source for theories.
+2. Shrink it before you read it. Captures and trace exports are often megabytes. Filter, aggregate, or query them in a script or a bounded subagent within the shared [budget](../../../docs/efficiency.md), and bring only the reduced result into the main thread: top frames by self and total time, the retainer path from a leaked object to a root, the span or step that holds the time.
+3. Tie the finding to source. Name the file, symbol, and line that does the work or holds the memory. If the capture lacks symbols or source maps, say so. An unmapped frame is a lead, not a diagnosis.
+4. Grade it honestly. One capture supports the strongest hypothesis, not a confirmed cause. A paired before and after capture, vetted with the [benchmark checklist](perf-issue.md#benchmark-checklist), is what confirms it, and that pairing is required once an optimization is attempted.
+
+Report the capture and its path, the reduced finding, the source location, the confidence and what would raise it, and the next step. If the user then asks for the fix, continue with the steps above from the evidence you already have instead of starting over.
 
 #### Benchmark checklist
 
