@@ -115,7 +115,7 @@ i said the goal is to repro. i did not ask for a fix yet.
 ```
 
 ```text
-apply prove it works. show me the real output, not the build log.
+verify the real artifact. show me the real output, not the build log.
 ```
 
 ```text
