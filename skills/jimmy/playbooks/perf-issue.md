@@ -2,6 +2,8 @@
 
 Tie the change to measurement. The lead owns the baseline, implementation, and comparison.
 
+When the request is only to find the cause, use [Diagnosis only](#diagnosis-only) instead of the steps below.
+
 1. Capture the actual slow path and baseline. Use [benchmark checklist](perf-issue.md#benchmark-checklist) before acting on or reporting measured differences.
 2. Find the limiter. Prefer removing unnecessary work, reusing valid work, and reducing frequency before concurrency or a cheaper implementation.
 3. Implement one hypothesis at a time and verify outputs as well as timing. Delegate only independent experiments within the shared [budget](../../../docs/efficiency.md). A function boundary does not require an architecture panel.
