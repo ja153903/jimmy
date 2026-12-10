@@ -13,7 +13,7 @@ Commit reversible checkpoints and keep a decision log.
 Stop and report if the checks cannot pass or a required tool is unavailable.
 ```
 
-Use the [autonomous run playbook](../../skills/jimmy/playbooks/autonomous-run.md) for one task. A large migration may first need [figure-it-out](../../skills/jimmy/playbooks/figure-it-out.md). A queue of independent changes may need [Autopilot-stack](../../skills/jimmy/playbooks/autopilot-stack.md). Use [Orchestrate](../../skills/jimmy/playbooks/orchestrate.md) only for a standing program that outlives one task. Use only tools and capabilities exposed in the current session.
+Use the [autonomous run playbook](../../skills/jimmy/playbooks/autonomous-run.md) for one task. A large migration may first need [intake](../../skills/jimmy/playbooks/intake.md) and a [multi-phase plan](../../skills/jimmy/playbooks/multi-phase-plan.md). A planned set of PRs needs [Autopilot](../../skills/jimmy/playbooks/autopilot.md). Use [Orchestrate](../../skills/jimmy/playbooks/orchestrate.md) only for a standing program that outlives one task. Use only tools and capabilities exposed in the current session.
 
 For each change, run the real check and record the result. Keep an append-only decision log, one line per decision with what, why, evidence (a commit, path, or command), and result. An agent can summarize that log when you return. Treat transcript access as available only when the exact task or path is supplied by the user or an exposed tool.
 
@@ -31,7 +31,7 @@ For work bigger than one PR, run it in three steps and hold a gate at each one:
 
 1. **Spec.** After talking the idea through, ask for one. The [Intake playbook](../../skills/jimmy/playbooks/intake.md) writes goals, non-goals, numbered scenarios, and open decisions with defaults. Confirm it, or change the decisions.
 2. **Plan.** The [Multi-phase plan playbook](../../skills/jimmy/playbooks/multi-phase-plan.md) splits the confirmed spec into PR-sized units in a `plan.yaml` ([format](../plan.md)). Review the split, then say go.
-3. **Run.** [Autopilot-stack](../../skills/jimmy/playbooks/autopilot-stack.md) stops each PR at verified for you to land. [Autopilot-full](../../skills/jimmy/playbooks/autopilot-full.md) merges the low-risk units itself and waits for your approval on the rest.
+3. **Run.** [Autopilot](../../skills/jimmy/playbooks/autopilot.md) runs the plan with `jimmy run` or, where the runtime cannot host it, as a coordinator. By default it stops each PR at verified for you to land. In auto-merge mode it merges the low-risk units itself and waits for your approval on the rest.
 
 ```text
 /jimmy turn this conversation into a spec

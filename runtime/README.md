@@ -6,11 +6,11 @@ To use it, start with the [runtime guide](../docs/runtime-guide.md): setup, writ
 
 ## Why it exists
 
-Jimmy's goal is a workflow that takes a spec, or just a conversation, splits the work into PRs, and delivers them with proof. The skills already describe that pipeline: [Intake](../skills/jimmy/playbooks/intake.md) writes the spec, [Multi-phase plan](../skills/jimmy/playbooks/multi-phase-plan.md) splits it into a `plan.yaml`, and [Autopilot](../skills/jimmy/playbooks/autopilot-full.md) runs the units. Written only as prose, that pipeline has two weaknesses.
+Jimmy's goal is a workflow that takes a spec, or just a conversation, splits the work into PRs, and delivers them with proof. The skills already describe that pipeline: [Intake](../skills/jimmy/playbooks/intake.md) writes the spec, [Multi-phase plan](../skills/jimmy/playbooks/multi-phase-plan.md) splits it into a `plan.yaml`, and [Autopilot](../skills/jimmy/playbooks/autopilot.md) runs the units. Written only as prose, that pipeline had two weaknesses.
 
-**An agent following prose is a lossy executor.** The autopilot playbooks contain a supervisor written in Markdown: hourly ticks that re-read the playbook to fix drift, stall detection by side effects, and subagent bookkeeping so a replacement can take over. Those are the jobs of a scheduler and a state store. Prose does them only as well as each agent remembers to.
+**An agent following prose is a lossy executor.** The autopilot playbooks used to contain a supervisor written in Markdown: hourly ticks that re-read the playbook to fix drift, stall detection by side effects, and subagent bookkeeping so a replacement can take over. Those are the jobs of a scheduler and a state store. Prose does them only as well as each agent remembers to.
 
-**The agent being gated is also enforcing the gate.** A merge rule that says "only after review passes and the spec is unchanged" is checked by the same agent that wants the merge. The autopilot playbook already names the problem ("the owner is the one who wants green") and patches it with countersigns. Code can refuse outright.
+**The agent being gated is also enforcing the gate.** A merge rule that says "only after review passes and the spec is unchanged" is checked by the same agent that wants the merge. The old autopilot playbook named the problem ("the owner is the one who wants green") and patched it with countersigns. Code can refuse outright.
 
 So the work splits along one rule: **judgment stays in Markdown, invariants move to code.**
 
@@ -83,7 +83,7 @@ Limits: a secret outside the denied paths is readable by agents, and the runtime
 Each milestone is useful on its own.
 
 1. **`jimmy plan check`.** Done.
-2. **`jimmy gate <pr>`.** Done. Computes the runtime-owned attestation fields from git and the forge, and checks the merge gate. The Markdown autopilot uses it as its enforcer.
+2. **`jimmy gate <pr>`.** Done. Computes the runtime-owned attestation fields from git and the forge, and checks the merge gate. Autopilot's coordinator uses it as its enforcer where `jimmy run` cannot host a plan.
 3. **`jimmy run`, stack mode.** A reconciler that dispatches agents through `claude -p` and stops each PR at verified. Nothing merges, so mistakes are cheap. Done, built in slices: 3a, the ledger, the reconciler, and `--dry-run`; 3b, the executors (sandboxed clones, `claude -p`, the runtime's own verify run, pushes, PRs, and attestation); and 3c, the loop, the lock, crash recovery, token measurement, and the run budget. A real smoke run verified a two-unit stack.
 4. **Auto-merge.** Merge units the approved plan marks `auto`. This milestone adds a GitHub App identity for agents, so the operator's approval is enforced by the forge, not by a record an agent could write.
 
