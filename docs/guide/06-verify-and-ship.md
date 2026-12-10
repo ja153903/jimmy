@@ -97,6 +97,6 @@ Green is not the same as safe. When you're ready to land, say so:
 /jimmy land the stack.
 ```
 
-The [Shipping playbook](../../skills/jimmy/playbooks/shipping.md) verifies each PR independently before it arms anything. One fresh agent per PR proves the behavior live, and the agent that judges a change is never the one that wrote it. Then Shipping lands only the contiguous verified run from the bottom, one PR at a time through GitHub by default or Origin when its CLI is available, and reports the first PR that breaks the chain. A verified PR sitting above an unverified one waits, because merging it would pull the gap in underneath.
+The [Shipping playbook](../../skills/jimmy/playbooks/shipping.md) lands only what you asked it to land. It gates the live head first, with `jimmy gate` for a plan-backed PR or the same checks through `gh` for an ad-hoc one, and holds on any required check that hasn't reported. Then it merges the way the repo does, through its merge queue or its allowed merge method, and reads the PR back to confirm it actually merged. A stack lands from the bottom, one PR at a time, and stops at the first PR that fails the gate.
 
 Next: [Run work while you sleep](./07-overnight.md).
