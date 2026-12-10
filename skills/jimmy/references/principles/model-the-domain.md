@@ -1,20 +1,18 @@
 # Model the Domain
 
-Apply when writing stateful logic, or when code branches a lot or repeats a shape assumption across files.
+Put a domain rule in one data structure that matches it, instead of spreading it across conditionals. The right structure deletes branches and rules out bad states.
 
-Encode the real domain in a data structure instead of scattering it across conditionals. A structure that matches the domain makes invalid states unrepresentable and deletes branches. Choosing it at write time is cheap. Recovering it later reads as a refactor and gets deferred.
+**Applies when** you write stateful or lifecycle logic; when a change adds one more branch to an existing if/else chain or a second flag that must stay in sync with the first; or when a new requirement does not fit the current model.
 
-Reach for:
+**What it changes.** Choose the structure before writing the logic around it:
 
-- A state machine instead of scattered booleans, phases, or lifecycle checks.
-- A typed model instead of loose parameters or repeated shape assumptions.
-- A map, registry, lookup table, or discriminated union instead of branching spread across files.
-- A reducer or command/event model instead of ad hoc state mutations.
-- A module organized around one body of domain knowledge instead of a sequence such as load, validate, transform, and save. Execution order is not ownership.
-- A small module boundary that gathers repeated behavior, ownership, or invariants.
-- A queue, cache, index, graph, tree, or normalized collection where the access pattern calls for it.
-- Any other structure that fits. When none fits, work out what the code must never allow and how the data gets read, then find the structure that encodes exactly that.
+- A state machine or tagged union instead of several booleans that describe one lifecycle.
+- A lookup table or registry instead of the same switch repeated across files.
+- A reducer or event model instead of mutations scattered through handlers.
+- A module that owns one body of domain knowledge, instead of modules named for steps (load, validate, save) that each repeat the same rules.
 
-Do not force an abstraction. Prefer boring code if the current shape is already clear, local, and unlikely to grow. Be skeptical of an abstraction that adds indirection without removing branches, duplicated rules, invalid states, or lifecycle risk.
+When a new requirement arrives, reshape the model so it would look as if the requirement had always been there. Bolting a special case onto a model that does not fit it is how the scattered branches start.
 
-The sign that you skipped this is a new feature that grows an existing if/else chain by one more branch, or a second boolean that must stay in sync with the first. Temporal decomposition is another sign. Phase-named modules repeat the same domain rules across steps.
+**The test:** does the change add a branch, or a row? If a new case means editing several conditionals in several files, the model is missing. If it means adding one entry to one structure, the model is doing its job.
+
+**Limit.** Do not build a model the code does not need yet. If the current shape is local, clear, and unlikely to grow, leave it. A structure that adds indirection without removing a branch, a duplicate rule, or a bad state fails [Minimize Reader Load](minimize-reader-load.md).
