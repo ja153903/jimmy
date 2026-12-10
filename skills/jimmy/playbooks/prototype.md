@@ -8,7 +8,7 @@ Then pick the mode. The word "prototype" covers both, so choose from the request
 
 **Throwaway variants.** Use this when the question is about shape and two or three alternatives are cheap to make, such as two chart layouts or two spacing options for a list.
 
-1. Build two or three labeled variants in a scratch directory or a short script, apart from production source. Use the lightest tool that renders the idea. Speed matters more than code quality here, and tests are not needed. When the design space has no precedent, see [Exhaust the Design Space](../references/principles/exhaust-the-design-space.md).
+1. Build two or three labeled variants in a scratch directory or a short script, apart from production source. Use the lightest tool that renders the idea. Speed matters more than code quality here, and tests are not needed.
 2. Look at each result. Capture a screenshot or rendered image for a visual question, or the printed output or timing for a behavioral one, then open the capture and confirm it shows what you meant. A blank or clipped render settles nothing.
 3. Present the variants side by side with their tradeoffs and your pick. Keep the captures somewhere that outlives `/tmp`, so the operator can still see them after the session ends.
 4. Hand the chosen direction to Feature for the real build. Say plainly that the variant code is throwaway.

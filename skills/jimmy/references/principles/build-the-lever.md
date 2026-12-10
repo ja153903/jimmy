@@ -1,22 +1,17 @@
-Read [efficiency](../../../../docs/efficiency.md) once per workflow context for task-wide budgets and available capabilities.
-
 # Build the Lever
 
-Apply to any non-trivial work, not just bulk work: edits, migrations, analyses, checks. Build the tool that does it or proves it (codemod, script, generator, or a skill your subagents follow) instead of working by hand. The tool is the artifact a reviewer can rerun.
+When work is more than a couple of edits you can see at a glance, write the script that does it or proves it, and run that instead of working by hand.
 
-When the work isn't trivial, build the tool that does it instead of doing it by hand.
+**Applies when** you face a migration, a codemod-shaped edit across many files, a repeated analysis, or a check you will want to run again; or when you notice an agent repeating the same manual steps.
 
-A codemod, generator, or script does the work the same way every time and reruns for free. The tool is one artifact a reviewer can read and rerun to check the work. Hand-done changes can only be re-verified by redoing them. A deterministic script turns "trust me" into "run this".
+**What it changes.** The output includes a file: a codemod, generator, query, or check script. A reviewer can read it and rerun it, which turns "trust me" into "run this". Hand edits can only be checked by redoing them.
 
-Default to building the lever. Skip it only when the task is trivial, a couple of obvious edits you can see at a glance.
+- Do one unit by hand to learn the recipe. Then write the tool, rerun it on that unit, and diff against your hand version.
+- Make the tool safe to rerun (see [Make Operations Idempotent](make-operations-idempotent.md)).
+- If one script can process every unit, run it yourself. Do not fan out workers to hand-apply what a script does in one pass.
+- When work does fan out, put the recipe, the check, and the files not to touch in one file every worker reads, outside their write scope.
+- Commit the tool when the work will outlive the session.
 
-- Do the first unit by hand to learn the recipe, then build the tool. Prove it by rerunning it on that unit and diffing against your hand-done version. Make the lever safe to rerun.
-- Codemod or script for edits, generator for repetitive files, a dump-to-sqlite query for analysis, a rerunnable check for verification.
-- A deterministic lever beats fan-out. If the tool can process every unit in one pass, run it yourself. Don't fan out delegates to hand-apply what a script can do.
-- When you fan work out to subagents, write the lever as a skill they all read: the recipe, the verification contract, and the do-not-touch fences in one artifact. Keep it outside the delegates' write scope so they can't quietly edit the contract.
-- Applying this principle produces a file. If you cited it and there is no codemod, script, generator, or delegate skill in the diff, you didn't apply it.
-- Commit the lever when the work outlives the session.
+**The test:** if you say you applied this, is there a script, codemod, generator, or shared worker recipe in the diff or the task record? If not, you did not apply it.
 
-The bar is triviality, not repetition. A one-off still earns a lever when the lever is what makes the work checkable. Per the [Laziness Protocol](laziness-protocol.md), build the smallest script that does or proves the job, never a framework.
-
-Distinct from [Encode Lessons in Structure](encode-lessons-in-structure.md), which makes a recurring instruction a durable guardrail. This is throughput and reviewability on the work in front of you. For scripting the verification itself, see [Prove It Works](prove-it-works.md).
+**Limit.** Build the smallest script that does or checks the job, not a framework. Skip it for a trivial edit. Turning a repeated correction into a lasting lint or check is a different job; that belongs to [`/correct`](../../../correct/SKILL.md).

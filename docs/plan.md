@@ -100,7 +100,7 @@ The merge rule is a starting default for the operator to confirm or tune per rep
 
 The planner splits the spec against these rules. The runtime can check only the validity rules; these need judgment.
 
-1. **Each unit merges on its own.** Trunk stays working after every unit: the change is additive, behind a flag, or lands an interface first.
+1. **Each unit merges on its own.** Trunk stays working after every unit: the change is additive, behind a flag, or lands an interface first. When callers deploy separately from the change, one unit adds the new interface, later units move callers, and a final unit removes the old one.
 2. **Interfaces first.** Put shared types, schemas, and contracts in an early `interface` unit, so later units run in parallel against a fixed boundary.
 3. **Isolate risk.** Put the changes that fire a review trigger in their own small unit. A narrow risky unit gets deep review and a human merge while the rest flows through.
 4. **Refactor before feature.** A behavior-preserving `refactor` unit precedes the behavior change, so each diff asks one kind of review question.
