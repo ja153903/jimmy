@@ -62,7 +62,7 @@ Tests alone are not sufficient verification. A PR is verified only when every bo
 - [ ] Open the PR ready, never draft, per **Opening a PR**. Use the run's built-in PR tool when it has one, else `origin pr create --status open --base <base-branch>` or `gh pr create --base <base-branch>` according to the resolved forge. A stack child targets its parent branch.
 - [ ] Apply the shared [delivery requirements](../../../docs/review.md#delivery) to every outgoing diff. Push with hooks on.
 - [ ] Before each commit, clean the diff per [Clean before you commit](../../../docs/guide/05-build-and-clean.md#clean-before-you-commit): remove unsupported guards, dead compatibility paths, and unrelated edits, with `/deslop` when it is installed.
-- [ ] Triage every Bugbot and security-reviewer comment per `../references/bugbot-triage.md`.
+- [ ] Triage every bot and security-reviewer comment per [Comment triage](babysit.md#comment-triage).
 - [ ] Rebase onto current trunk before the code-ready report and babysit. Keep that merge base in fix rounds. Rebase again only at merge prep, on a `git merge-tree` conflict with trunk, on a CI failure that comes from a change on trunk, or when a known concurrent change to the same files lands.
 
 ### Verdict and merge, for every PR
