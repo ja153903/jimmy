@@ -1,6 +1,6 @@
 # Steer with principle names
 
-Ask Jimmy for a principle by name. For example, “apply Prove It Works to the export” directs Jimmy to the rule for checking the actual export. The 24 references below each cover one decision. Functional Composition also has its own command, `principle-functional-composition`, and Jimmy applies it whenever it writes or reshapes code.
+Ask Jimmy for a principle by name. For example, “apply Prove It Works to the export” directs Jimmy to the rule for checking the actual export. The 25 references below each cover one decision. Jimmy applies Functional Composition whenever it writes or reshapes code, without being asked.
 
 ## Steering in practice
 

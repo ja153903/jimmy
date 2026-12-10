@@ -52,11 +52,11 @@ In context, that's enough. [TDD](../../skills/jimmy/playbooks/bug-fix.md#test-fi
 
 ## Load the TypeScript rules by name
 
-[`typescript-best-practices`](../../skills/typescript-best-practices/SKILL.md) turns the type-system principles into concrete rules: discriminated unions, `unknown` at boundaries, exhaustive variants, schema-derived types. It doesn't load on its own, so type `/typescript-best-practices` when a task touches `.ts` or `.tsx` files.
+[`typescript-best-practices`](../../skills/typescript-best-practices/SKILL.md) turns the type-system principles into concrete rules: discriminated unions, `unknown` at boundaries, exhaustive variants, schema-derived types. It loads on its own when a task reads or edits `.ts` or `.tsx` files. Type `/typescript-best-practices` to force it when the agent skipped it.
 
 ## Clean before you commit
 
-The [Opening a PR playbook](../../skills/jimmy/playbooks/opening-a-pr.md) runs `/deslop` on the diff before each commit and applies [the unslop pass in `/technical-writing`](../../skills/technical-writing/SKILL.md#cut-ai-tells-unslop) to the PR description and commit bodies. `/deslop` ships in the `cursor-team-kit` plugin, not in pstack. If you don't have it, ask for the same outcome in plain words: remove narrating comments, unsupported guards, dead compatibility paths, and unrelated edits.
+The [Opening a PR playbook](../../skills/jimmy/playbooks/opening-a-pr.md) runs `/deslop` on the diff before each commit and applies [the unslop pass in `/technical-writing`](../../skills/technical-writing/SKILL.md#cut-ai-tells-unslop) to the PR description and commit bodies. `/deslop` is a separate plugin, not part of Jimmy, and the playbook uses it only when it's installed. If you don't have it, ask for the same outcome in plain words: remove narrating comments, unsupported guards, dead compatibility paths, and unrelated edits.
 
 For prose, the unslop pass in `/technical-writing` takes a target and any extra rules you have:
 
