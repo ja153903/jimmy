@@ -9,6 +9,17 @@ Tie the change to measurement. The lead owns the baseline, implementation, and c
 
 Use [Opening a PR](opening-a-pr.md) when PR delivery is in scope. Report the measurement, method, limiter, verified behavior, and limitations. Sustained optimization can use [hillclimb](hillclimb.md), retaining task-wide budgets.
 
+#### Diagnosis only
+
+Use this when the user wants the cause of slowness or memory growth and has not asked for a change. The goal is a cited diagnosis: which code owns the cost, and how sure you are. Stay read-only. No edits, commits, or PRs until the user authorizes a fix.
+
+1. Start from a real signal. If the user handed you a CPU profile, heap snapshot, trace, or flamegraph, that capture is the dataset, so read it rather than re-run it. If there is no capture, take one with the stack's own profiler or runtime instrumentation before reading source for theories.
+2. Shrink it before you read it. Captures and trace exports are often megabytes. Filter, aggregate, or query them in a script or a bounded subagent within the shared [budget](../../../docs/efficiency.md), and bring only the reduced result into the main thread: top frames by self and total time, the retainer path from a leaked object to a root, the span or step that holds the time.
+3. Tie the finding to source. Name the file, symbol, and line that does the work or holds the memory. If the capture lacks symbols or source maps, say so. An unmapped frame is a lead, not a diagnosis.
+4. Grade it honestly. One capture supports the strongest hypothesis, not a confirmed cause. A paired before and after capture, vetted with the [benchmark checklist](perf-issue.md#benchmark-checklist), is what confirms it, and that pairing is required once an optimization is attempted.
+
+Report the capture and its path, the reduced finding, the source location, the confidence and what would raise it, and the next step. If the user then asks for the fix, continue with the steps above from the evidence you already have instead of starting over.
+
 #### Benchmark checklist
 
 Use this when you produce a performance number: a PR's before and after, a regression claim, a hillclimb harness, or a library or config choice. Answer each question with evidence from a run, not a guess about the code.
