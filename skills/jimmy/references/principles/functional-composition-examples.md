@@ -1,6 +1,6 @@
 # Functional composition examples
 
-Each rule in [Functional Composition](functional-composition.md) gets one example of what to avoid and what to do instead. The orchestrator and pipeline rules are covered by the `syncInvoices` example in [TypeScript patterns](../../../typescript-best-practices/references/patterns.md#composition), so this file starts with the other rules and then shows the same shape in Python and in a React hook.
+Each rule in [Functional Composition](functional-composition.md) gets one example of what to avoid and what to do instead. The orchestrator and pipeline rules are covered by the `jimmy gate` example in [TypeScript patterns](../../../typescript-best-practices/references/patterns.md#composition), so this file starts with the other rules and then shows the same shape in Python and in a React hook.
 
 ## Return new values
 
