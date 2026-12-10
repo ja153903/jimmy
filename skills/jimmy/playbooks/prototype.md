@@ -15,7 +15,7 @@ Then pick the mode. The word "prototype" covers both, so choose from the request
 
 **Flag-gated in-app slice.** Use this when the operator wants to try a new feature inside an existing app, such as a new control on a live view. A disconnected scratch app would not answer that question, because the point is how the feature behaves among the real surfaces.
 
-1. Check that nothing in the codebase already does this, including adjacent features that cover part of it. Report any overlap before building.
+1. Check that nothing in the codebase already does this, including adjacent features that cover part of it. Report any overlap before building. This is persisted code, so resolve the [repository contract](../../../docs/repository-fit.md) first.
 2. Build the smallest vertical slice behind a feature flag that is off by default. Reuse the app's existing primitives and patterns. With the flag off, the app should behave exactly as before.
 3. Verify with the app's own checks and with [visual proof](../../../docs/verification.md#visual-proof) of the interaction, flag off and flag on.
 4. Deliver as a draft PR through [Opening a PR](opening-a-pr.md), or as a local branch when PR delivery is out of scope. Label it experimental.
