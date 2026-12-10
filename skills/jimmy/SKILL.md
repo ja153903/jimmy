@@ -55,12 +55,12 @@ When no playbook fits, scale the framing to the risk rather than inventing a pro
 
 ## Principles
 
-When writing or reshaping code, apply [Functional Composition](references/principles/functional-composition.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. When the user names a principle or a rule would settle an open decision, use the [principle index](../../docs/guide/08-principles.md#the-25-briefly) to open the matching reference. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
+When writing or reshaping code, apply [Functional Composition](references/principles/functional-composition.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. The other principles load from the playbooks and skills where their decision comes up. When the user steers by a principle name, open it from the [principle index](../../docs/guide/08-principles.md#the-seven-briefly). Name a principle in a reply only next to the decision or code shape it changed. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
 
 ## Verification
 
 During planning for any behavioral change, read and apply [verification planning](../../docs/verification.md#verification-planning), including [network failure and recovery](../../docs/verification.md#network-failure-and-recovery) for network-dependent journeys.
 
-Large migrations follow [unmatched tasks](#unmatched-tasks); rebuilding recent context across chats uses [recall](playbooks/recall.md); sustained autonomous work can use [autonomous run](playbooks/autonomous-run.md) or [orchestrate](playbooks/orchestrate.md). These routes retain the available capabilities, task-wide budgets, and user authorization.
+Large migrations follow [unmatched tasks](#unmatched-tasks); resuming work, rebuilding recent context, or pausing uses [session continuity](playbooks/session-continuity.md); sustained autonomous work can use [autonomous run](playbooks/autonomous-run.md) or [orchestrate](playbooks/orchestrate.md). These routes retain the available capabilities, task-wide budgets, and user authorization.
 
 Verify the actual artifact, and reuse a check while its inputs are unchanged instead of repeating it for each phase. Record the contract, checks, and reviews in the [evidence block](../../docs/verification.md#evidence-records) for the delivered tree. Report PASS, ISSUES, or BLOCKED, the outcome, commands and observed results, and any unresolved limit. Also report the review trigger decision and how independent review ran (or that it is missing). Do not claim measured performance improvements without measurement.
