@@ -61,7 +61,7 @@ Only on an explicit request.
 
 1. Stop at a safe boundary. Finish the current atomic step or back it out, start nothing new, and cancel nested subagents.
 2. Save uncommitted edits in one `wip:` commit on the current branch. If the tree is broken, say so in one line of the commit body. Push only when the branch already has a remote or a draft PR, or the host is ephemeral and pushing is authorized.
-3. Write the capsule somewhere that survives the session: the host's persistent agent store or the active plan directory, else `${XDG_STATE_HOME:-~/.local/state}/jimmy/checkpoints/<repo>-<branch>.md`, else a gitignored file in the workspace. Never only `/tmp` on an ephemeral host. Also put it in the `wip:` commit body. If a decision log exists, point to it instead of copying it. An owned draft PR body is fine when that PR is already the handoff.
+3. Write the capsule somewhere that survives the session: the host's persistent agent store or the active plan directory, else `${XDG_STATE_HOME:-~/.local/state}/jimmy/checkpoints/<repo>-<branch>.md` (replace `/` in the branch name with `-`, and create the directory first), else a gitignored file in the workspace. Never only `/tmp` on an ephemeral host. Also put it in the `wip:` commit body. If a decision log exists, point to it instead of copying it. An owned draft PR body is fine when that PR is already the handoff.
 4. Leave everything else alone. Do not open a PR, flip draft or ready state, comment on a PR or issue, or touch `ledger.jsonl` without explicit authorization.
 
 **Reply:** where you stopped, the commits you made and whether the tree is clean, the capsule's path, and the first action on resume. This is a pause, not a final report.
