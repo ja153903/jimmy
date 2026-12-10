@@ -32,6 +32,8 @@ Use [interrogate](../skills/interrogate/SKILL.md) to run it.
 
 When the planned change will fire an independent review trigger, run a contract challenge before the first edit. The diff review still runs afterward; the challenge does not replace it.
 
+One exception: a unit of a confirmed plan, run by `jimmy run` or the [Autopilot](../skills/jimmy/playbooks/autopilot.md) coordinator, skips the separate challenge. The confirmed spec and `plan.yaml` already fix its contract, and its deep-tier reviewer checks the implementer's contract against the spec along with the diff ([plan review tier](plan.md)). Run the challenge anyway when the operator asks or the unit's behavior is still ambiguous.
+
 The challenger is independent of the author and works from source only: the user's request, relevant documented behavior, the [behavioral contract](verification.md#behavioral-contract) with its paired cases, and read access to the current code. There is no diff yet. The challenger looks for:
 
 - a real consumer, caller, or retained client the contract ignores

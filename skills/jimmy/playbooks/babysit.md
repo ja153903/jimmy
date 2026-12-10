@@ -59,6 +59,6 @@ About one PR in five is part of a stack. When it is:
 - Record the PRs bottom to top once and use that same list on every read.
 - Clear blockers on the lowest unmerged PR before pushing waves upstack, since its fixes restart everything above it. Read and batch upstack comments meanwhile.
 - Fix each defect in the lowest PR that owns the code, never only at the tip. If the owning PR already merged, the fix becomes a new PR on top of the remaining stack and joins the end of the list.
-- Keep every base branch and draft state. Retargeting a base or restacking several PRs is reported to the operator, unless you own the stack (an Autopilot owner does, per `playbooks/autopilot-full.md` step 2).
+- Keep every base branch and draft state. Retargeting a base or restacking several PRs is reported to the operator, unless you own the stack (an [Autopilot](autopilot.md) owner does, per its coordinator step 1).
 - Merged is not deployed. Carry any cross-service deploy-order notes into the report.
 - When another actor merges the lowest PR, continue with the next one. `COMPLETE` ends the run.

@@ -1,148 +1,22 @@
-### Multi-phase or multi-PR plan
+### Multi-phase plan
 
-**You own the plan, not the code. The plan is a checklist an owner runs box by box and the operator audits from the evidence.** The plan is the deliverable. Do not implement.
+Turn a confirmed spec into an approved `plan.yaml` that splits the work into the fewest PRs that each ship safely. The plan is the deliverable. Do not implement.
 
-1. When the change is one or two files with an obvious approach, skip the plan. Say so and stop.
-2. Settle open questions by prototype before you write. Run `playbooks/prototype.md` for each. Keep the branch, the SHA, and the screenshots for Appendix A. Ask the operator only about a product or preference call that no run can settle. Give options and a recommended default ([working with the user](../SKILL.md#working-with-the-user)).
-3. Explore in subagents with an exposed delegation tool and the [worker brief](../../../docs/worker.md) (see [context and models](../../../docs/efficiency.md#context-and-models)). Use the exposed delegation tool and supported options, following the shared efficiency budget. Each returns file pointers, conventions, test commands, and entry points. No inlined dumps.
-4. Copy the skeleton below into the plan file and fill every placeholder. Unless the operator names a path, write the file beside its spec, by default under the agent store's `docs/<change slug>/`, and use that folder name as the plan `id`. Keep every heading and every sub-block in the order shown. Use the spec from [Intake](intake.md) for this change when its `Status:` line reads `confirmed` and every open decision records an outcome; otherwise take it back to the operator first. With no Intake spec, write `spec.md` beside the plan with Intake's skeleton and checks, and build the plan on each open decision's default. Beside the plan, write `plan.yaml` in the [plan format](../../../docs/plan.md). Split the work by the format's [writing rules](../../../docs/plan.md#writing-a-plan). One unit is one PR, one change with its own evidence, and gets one section with its unit id. `plan.yaml` owns each unit's dependencies, files, scenarios, risk, and interaction. The Markdown plan does not restate them. Set `target.required_checks` to the CI check runs that must pass before a merge, read from the target branch's protection rules or its workflows, and say in the hand-back when the list is empty. Leave the `spec` approval fields empty. Name the execution playbook in **How to read this**. Pick `playbooks/autopilot-full.md` when the run may merge. Pick `playbooks/autopilot-stack.md` when the operator lands the PRs. A standing program takes `playbooks/orchestrate.md`.
-5. Write under `/technical-writing` in full, including its unslop pass. The body is one Diátaxis mode, how-to. Appendices hold explanation and reference. Each heading states the task or the finding. No long dashes. No mid-sentence colons.
-6. Check the plan against the skeleton, outside code fences, and fix each miss:
-   - No long dashes, curly quotes, or mid-sentence colons in prose.
-   - An H1, an intro under ten lines, then **How to read this** with the box rule, the evidence rule, the execution playbook path, and the verification rule sentence.
-   - **Program checklist** holds, in order, Arm the program, Spawn owners, PR mechanics, Verdict and merge, and Boot recipe, and names the `git show origin/main:` reads, the hourly audit, and the status message.
-   - `plan.yaml` passes [validity](../../../docs/plan.md#validity) rules 2 to 5 (run `jimmy plan check --draft <plan.yaml>`, adding `--stack` for autopilot-stack, when the [runtime](../../../runtime) is available; otherwise check by hand), `spec.path` names the spec the plan implements, its approval fields are empty, and every unit has exactly one PR section carrying its id. `scenarios` holds exactly the spec's scenarios not marked `Removed.`, with ids and text unchanged. When the execution playbook is `playbooks/autopilot-stack.md`, every unit has at most one dependency.
-   - At least one PR section before **Close the program**. Each has exactly the sub-blocks Unit, Build, You see, Verify unit, Verify live, Verify perf, Review gate, and Merge, in that order. A verify live or review gate block that says `None.` has no boxes.
-   - Each verify block opens with the verification rule sentence. For a unit with `interaction: true`, Verify live names the lane model and has Lane 1, the regression lane against trunk, then one lane per scenario the unit covers, each naming a ``Save `<file>` `` screenshot and a "Pass when" predicate. Otherwise it says `None.` Verify perf has exactly the Metric, Probe, Baseline, and Rule boxes, in order. A review gate has boxes exactly when the unit's [derived merge](../../../docs/plan.md#derived-properties) is not `auto`, and names the operator; for an interaction unit it also names the screenshots and the video.
-   - After **Close the program**, only appendices, including Prototype evidence.
-7. Hand back. Post the plan, spec, and `plan.yaml` paths and the check result, then stop. If the operator changes a default the plan was built on, revise the plan and check it again before approval. At the operator's explicit go, before hashing, record each open decision's outcome in the spec and set its `Status:` line to `confirmed <date>`. Then record the approval in `plan.yaml`: `approved_by` the operator, `approved_at` as a quoted timestamp, and `sha256` of `spec.md` as approved. Never fill these without that go. Execution then starts under the execution playbook the plan names.
+The usual failure here is too many PRs, not too few. Two bug fixes once grew into a four-PR cross-service stack and a 30-file draft, and each time one small PR turned out to solve the problem. So the first job is to prove the work needs a plan at all.
 
-**Verification.** Tests alone are not sufficient verification. A PR is verified only when every box in its unit, live, and perf blocks is checked (see [verification](../../../docs/verification.md)). That sentence is the verification rule. Every verification block opens with it. A block that says `None.` has no boxes to check. The live block has lanes exactly when the unit has `interaction: true`: the regression lane plus one lane per covered scenario, at the PR head, driving the real surface through its control skill, per the swarm section of the efficiency doc, on the `swarm workers` model (default `inherit-parent`). Each lane is one box with a concrete scenario, the screenshot it saves, and its pass predicate. One lane is the **Regression lane against trunk.** It runs the same load-bearing scenario on trunk and head. If trunk does not have the feature, the lane records that fact and gates the behavior the diff adds plus the end state the user waits for instead of inventing a trunk result. The perf gate is dual-sided. Trunk and head must both produce the named metric. If trunk lacks the feature, also isolate the work the diff adds and set an absolute budget for that work plus the end-to-end state the user waits for. Do not claim a ratio between unlike scenarios. The perf block names the metric, the interleaved probe, the trunk baseline measured first, and the rule with the number that fails. A unit whose derived merge is not `auto` is review-gated. The operator reviews it in chat before merge and approves that unit's merge by name, with screenshots and a video when it changes an interaction. Any other unit writes `**Review gate.** None. <PR id> is not review-gated.` and no boxes under it.
+1. **Prove one PR is not enough.** Name the entry point that fails or changes, and the smallest change that would ship the request as one PR. Then name the concrete reason that PR cannot ship safely on its own: a backend change that must deploy before its consumer, a refactor that should land before the behavior change, a risky piece that deserves its own deep review, or a diff too large to judge in one pass. If no such reason holds, say so, stop, and route to [Bug fix](bug-fix.md) or [Feature](feature.md). Before a plan grows past one PR or crosses a service or package boundary, show the operator the one-PR option next to the split and get their confirmation.
+2. **Start from a confirmed spec.** Use the [Intake](intake.md) spec when its `Status:` line reads `confirmed` and every open decision records an outcome. Otherwise take it back to the operator. With no Intake spec, write `spec.md` with Intake's skeleton and build on each open decision's default. Settle questions a run can answer with [Prototype](prototype.md), and ask the operator only about product or preference calls, with options. Delegate exploration with the [worker brief](../../../docs/worker.md) when it keeps file dumps out of your context; ask for file pointers, conventions, test commands, and entry points.
+3. **Write `plan.yaml`.** Use the [plan format](../../../docs/plan.md) and split by its [writing rules](../../../docs/plan.md#writing-a-plan). Put it beside the spec: by default the agent store's `docs/<change slug>/`, with that folder name as the plan `id`, or a folder in the target repository when `jimmy run` will execute it, since its units start from a base branch that must already hold the plan and spec. Keep each unit to one reviewable change:
+   - `writes` lists every path the unit may touch, tests included, as narrowly as the change allows. The gate refuses anything outside it, so this is the scope fence for execution.
+   - `covers` names the spec scenarios the unit makes pass. `scenarios` copies every spec scenario not marked `Removed.`, with ids and text unchanged.
+   - `risk` names every [review trigger](../../../docs/review.md#independent-review-triggers) the unit fires, and `interaction` is true when a user drives what it changes. Both decide the review tier and whether a human approves the merge, so mark them honestly.
+   - `verify` holds commands that run. An interaction unit needs a `live` check. Add a `perf` check only for a unit that makes a performance claim, with the metric and the number that fails.
+   - `target.required_checks` lists the CI check runs the base branch requires, read from its protection rules or workflows. Say in the hand-back when the list is empty.
+   - Leave the `spec` approval fields empty.
+   - When execution will stack, give each unit at most one dependency.
+4. **Write a companion `plan.md` only for what `plan.yaml` cannot hold.** Keep it under a page: why this split and why one PR was not enough, deploy order between services, prototype evidence, alternatives you rejected, and any manual QA recipe. Never restate units, files, or scenarios. `depends_on` means merge first or stack on; it does not mean deployed. When a unit consumes an endpoint, route, or schema another unit adds in a separately deployed service, write that prerequisite here so execution holds the consumer until the provider is live, or ship the consumer behind a flag that is off by default.
+5. **Check the plan.** Run `jimmy plan check --draft <plan.yaml>`, adding `--stack` when execution will stack. Without the [runtime](../../../runtime), check [validity](../../../docs/plan.md#validity) rules 2 to 5 by hand. Fix every failure it reports. A plan with uncovered scenarios, overlapping parallel `writes`, or an interaction unit without a live check is not ready.
+6. **Hand back and stop.** Post the spec, `plan.yaml`, and any `plan.md` paths; each unit with its dependencies; the units whose [derived merge](../../../docs/plan.md#derived-properties) needs the operator's approval; the one-PR comparison from step 1; what prototypes proved and what stays unproven; and the check result. Propose how [Autopilot](autopilot.md) should run it, with `jimmy run` or the coordinator, and in which mode. A standing program that outlives one plan goes to [Orchestrate](orchestrate.md) instead. If the operator changes a default, revise the plan and check it again.
+7. **Record the approval at the operator's go, and only then.** Record each open decision's outcome in the spec and set its `Status:` line to `confirmed <date>`. Then fill `plan.yaml`'s `spec.approved_by` with the operator, `spec.approved_at` with a quoted timestamp, and `spec.sha256` with the hash of `spec.md` as approved. Execution starts under Autopilot. Filling these fields without that go fakes the human approval the runtime relies on.
 
-**Control skill.** Pick it by surface. Use an available browser or application driver for graphical UIs and a terminal driver for CLIs and TUIs. Native mobile uses whatever simulator-driving skill the repo has. A PR that touches two surfaces gets lanes on both. A surface with no control skill is a risk in Appendix C, and its live block still names how each lane drives it.
-
-````markdown
-# <Program> plan
-
-<Under ten lines. What changes, for whom, the rule the program enforces, and the PR ids in order.>
-
-## How to read this
-
-One box is one unit of work. Every box names the evidence that checks it. A nested box is a sub-step of the box above it. Check a box only when its evidence exists, a file, a log line, a screenshot, a test run, or a SHA. The body is a how-to. The appendices explain and record.
-
-The program runs `skills/jimmy/playbooks/<execution playbook>.md`. <Who merges, and which PR ids are the operator's items that stop at merge-ready.>
-
-Tests alone are not sufficient verification. A PR is verified only when every box in its unit, live, and perf blocks is checked.
-
-## Program checklist
-
-### Arm the program
-
-- [ ] State the protocol and this plan to the operator, then stop. Start execution only on the operator's explicit go.
-- [ ] Read these from trunk at program start. Re-read them at every tick.
-  - [ ] `git show origin/main:skills/jimmy/playbooks/<execution playbook>.md`
-  - [ ] `git show origin/main:docs/efficiency.md`, for its swarm section
-  - [ ] `git show origin/main:<control skill path>`
-  - [ ] `git show origin/main:skills/jimmy/playbooks/opening-a-pr.md`
-  - [ ] `git show origin/main:skills/<each other leaf skill the program uses>`
-- [ ] On the operator's go, schedule an hourly audit with the tick prompt below through an exposed scheduling tool; if absent, record the continuation gap. Never leave the cadence to memory.
-- [ ] Use this tick prompt, verbatim. "Re-read the execution playbook from trunk. Audit the operation against it and fix drift in this tick. Probe every active lane and judge progress by side effects only. Stand down a stuck lane and dispatch its replacement now. Then post a short status message to the operator in chat only when the audit found a tracked change that no earlier status message reported, such as a PR opened, a code-ready head, a round launched or closed, a verdict, a merge, a stuck agent and the action taken, a blocker added or cleared, or a decision only the operator can make. Name every such change and nothing else. Do not repeat a table, the merged list, or an unchanged blocker. If the audit found none, end the turn with no reply text. Either way, log this tick's row in your decision trail. The row names the items reported, or none."
-- [ ] On the operator's hold or stand-down, send every owner a zero-writes order at once.
-
-### Spawn owners
-
-- [ ] Spawn one owner per PR with the full lifecycle the execution playbook names.
-- [ ] Schedule from `<path>/plan.yaml` by its [derived properties](../../../docs/plan.md#derived-properties), per the execution playbook's plan rules.
-- [ ] Hold the file boundaries. Each unit touches only its `writes`.
-- [ ] Hold the review gate. <PR ids> are not derived `auto`. Each waits for the operator's review in chat and a merge approval by name.
-
-### PR mechanics, for every PR
-
-- [ ] Resolve the forge once. Default to `gh`; if `command -v origin` succeeds and Origin can resolve the repository, use `origin pr` for every PR operation. Record any fallback to `gh`. Never require `gt`.
-- [ ] Open the PR ready, never draft, per **Opening a PR**. Use the run's built-in PR tool when it has one, else `origin pr create --status open --base <base-branch>` or `gh pr create --base <base-branch>` according to the resolved forge. A stack child targets its parent branch.
-- [ ] Apply the shared [delivery requirements](../../../docs/review.md#delivery) to every outgoing diff. Push with hooks on.
-- [ ] Before each commit, clean the diff per [Clean before you commit](../../../docs/guide/05-build-and-clean.md#clean-before-you-commit): remove unsupported guards, dead compatibility paths, and unrelated edits, with `/deslop` when it is installed.
-- [ ] Triage every bot and security-reviewer comment per [Comment triage](babysit.md#comment-triage).
-- [ ] Rebase onto current trunk before the code-ready report and babysit. Keep that merge base in fix rounds. Rebase again only at merge prep, on a `git merge-tree` conflict with trunk, on a CI failure that comes from a change on trunk, or when a known concurrent change to the same files lands.
-
-### Verdict and merge, for every PR
-
-- [ ] A full swarm runs once, at the code-ready head. Another full swarm runs only for new behavior, a redesign, or a large new diff. A rebase, a merge-conflict resolution, or a minor fix gets a single verifier at the new head, and a wording-only change gets none. Run each full swarm per the [swarm](../../../docs/efficiency.md#swarm) section of the efficiency doc. One gates lane. The live lanes from the PR's **Verify, live** block, if any. The perf lane from its **Verify, perf** block. Two or more audit lanes, each with its own focus, that read the diff and the receipts and distrust the PR body. The root audits the receipts in the merge-ready report before the verdict.
-- [ ] Judge every finding by the execution playbook's blocking rule. The verdict is clean when none blocks. A failure on trunk behavior in a lane marked `Regression lane against trunk.` is recorded against trunk and does not block the PR. A new head gets a fresh verdict. The patch-id rule carries only the review and challenge, and every check, live lanes included, runs again at the head that lands.
-- [ ] <The merge or handoff rule from the execution playbook's plan rules.>
-
-### Boot recipe, for every live lane
-
-Each live lane uses an isolated checkout at the PR head with the required runtime. Drive through an available browser, application, or CLI driver. Report any unavailable execution environment.
-
-- [ ] `git fetch origin <head-branch> && git checkout <head SHA>`.
-- [ ] <Start the backend and the surface. Wait for ready.>
-- [ ] <Deliver input only through the control skill's commands. Name the read-only diagnostics.>
-- [ ] Save every screenshot to `/tmp/swarm-<pr-id>/worker-<n>/<slug>.png` and return the paths with the report.
-
-## <Task as a verb phrase> (<PR id>)
-
-**Unit.** `<unit id>` in `plan.yaml`, which holds its dependencies, files, scenarios, risk, and interaction.
-
-**Build.**
-
-- [ ] <One change. Name the symbol and the file.>
-
-**You see.**
-
-- [ ] <One observable result, with the exact log line or screen state.>
-
-**Verify, unit.** Tests alone are not sufficient verification. A PR is verified only when every box in its unit, live, and perf blocks is checked.
-
-- [ ] <Test file and the case it gains.> Run `<command>`.
-
-**Verify, live.** Tests alone are not sufficient verification. A PR is verified only when every box in its unit, live, and perf blocks is checked. <For `interaction: true`: lanes on `<swarm workers model>` at the PR head, per the boot recipe. Otherwise `None.` and no boxes.>
-
-- [ ] Lane 1. Regression lane against trunk. Run <the same load-bearing scenario> at trunk and head. If trunk lacks the feature, record that and gate <the behavior the diff adds plus the end state the user waits for>. Save `<slug>.png`. Pass when <predicate>.
-- [ ] Lane 2. Scenario <S id>. <How the lane drives it.> Save `<slug>.png`. Pass when <predicate>.
-- [ ] <One more lane per covered scenario.>
-
-**Verify, perf.** Tests alone are not sufficient verification. A PR is verified only when every box in its unit, live, and perf blocks is checked.
-
-- [ ] Metric. <What is measured at both trunk and head. If trunk lacks the feature, also name the diff-added work and the end-to-end state the user waits for.>
-- [ ] Probe. <The command or procedure, run at trunk and at the head, interleaved. Both sides must produce the metric.>
-- [ ] Baseline. Record the trunk <value> first.
-- [ ] Rule. <Head against trunk, with the number that fails. If the scenarios differ, add absolute budgets for the diff-added work and the user-visible end state instead of an invalid ratio.>
-
-**Review gate.** The operator reviews before merge. <When derived merge is `auto`: `None. <PR id> is not review-gated.` and no boxes.>
-
-- [ ] <Interaction units.> Copy lane <n> screenshots into `<media path>/<pr-id>-review-<slug>.png`.
-- [ ] <Interaction units.> Record a 30 to 60 second video of the change on a lane VM. Save it as `<media path>/<pr-id>-review.mp4`.
-- [ ] Post the diff, the attestation, and any screenshots and video in chat. Stop at merge-ready. Wait for the operator's merge approval for this unit by name.
-
-**Merge.**
-
-- [ ] Root's clean verdict at the exact head SHA.
-- [ ] The PR's attestation passes the [gate](../../../docs/attestation.md#gate) at that SHA.
-- [ ] Bugbot triage done.
-- [ ] Rebased onto current trunk, patch-id unchanged, and every check rerun at the new head.
-- [ ] <The root merges after re-deriving the attestation and passing the gate, or the root appends it to the base-branch stack and the operator lands it bottom-up.>
-
-## Close the program
-
-- [ ] Every box above is checked with its evidence.
-- [ ] Reply to the operator with the report the execution playbook names.
-
-## Appendix A. Prototype evidence
-
-<Each open question a prototype answered, with the branch, the SHA, and the artifact links. Each question that stays unproven.>
-
-## Appendix B. Alternatives rejected
-
-<Each approach weighed and why it lost.>
-
-## Appendix C. Risks
-
-<Each risk with the PR it lands in and what the owner watches.>
-
-## Appendix D. Links and reading list
-
-<Docs to read before editing. Which PRs get `skills/how/SKILL.md` and `skills/interrogate/SKILL.md`. Where the decision log lives.>
-````
-
-**Reply:** the plan, spec, and `plan.yaml` paths, the PR ids with their dependencies and the review-gated set, what the prototypes proved and what stays unproven, and the check result.
+**Reply:** the plan paths, the units with dependencies and the approval-gated set, why one PR was not enough, what stays unproven, the check result, and the proposed execution.
