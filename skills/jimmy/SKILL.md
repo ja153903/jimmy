@@ -1,6 +1,6 @@
 ---
 name: jimmy
-description: Route software work through Jimmy's concise, risk-scaled workflows and verified results. Use for Jimmy mode, pstack mode, or a request to work in this style.
+description: Route software work through Jimmy's concise, risk-scaled workflows and verified results. Use for Jimmy mode or a request to work in this style.
 ---
 
 # Jimmy
