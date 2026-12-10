@@ -78,7 +78,7 @@ External actions such as posting comments, filing issues elsewhere, or publishin
 
 A check that is not wired into CI is not a fix yet. Say so.
 
-**Non-deterministic check** (review prompt, model-graded convention). Pin the motivating failure and at least one passing control as eval cases. Compare baseline and candidate over multiple draws: use the repo's eval standard if it has one, otherwise at least three draws per case per arm. Report catch rate, false-positive rate, and sample limits. One good run proves nothing.
+**Non-deterministic check** (review prompt, model-graded convention). Pin the motivating failure and at least one passing control as eval cases. Compare baseline and candidate over multiple draws: use the repo's eval standard if it has one, otherwise at least three draws per case per arm. Report catch rate, false-positive rate, and sample limits. One good run proves nothing. [Eval](../jimmy/playbooks/eval.md) covers the setup.
 
 Record the baseline in the commit message or PR description: the class signature, the motivating references, and the enforcing mechanism. A later run can then compare comparable PRs or sessions before and after, using the recurring-PR-findings rule.
 

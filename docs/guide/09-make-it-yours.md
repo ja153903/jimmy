@@ -64,9 +64,9 @@ When a skill keeps missing and you know what it should do, change and test it in
 
 Asking for the eval up front keeps the edit honest. A fix written from one bad session tends to overfit that session, and over many edits the skill drifts. The eval catches the drift before it ships.
 
-The [Eval playbook](../../skills/jimmy/playbooks/eval.md) is built around one failure mode, the observer effect. An agent that knows it's being evaluated behaves differently. So candidate agents get an organic-looking task in sanitized directories, never the words "eval" or "candidate", and never each other's existence. One judge scores all outputs under neutral labels, and chain-following gets graded from which files each candidate actually read, not from what it claims.
+The [Eval playbook](../../skills/jimmy/playbooks/eval.md) compares the edited skill against the baseline with one variable changed, in clean sessions that never see the rubric or expected answer. It runs several draws per case, pairs each target case with a passing control, and checks a held-out set before recommending the change. Grading comes from diffs and tool records, not from what the agent says it did.
 
-Read every output yourself before accepting the verdict. If you disagree with the judge, suspect the rubric before you suspect your judgment.
+Read a sample of the outputs yourself before accepting the verdict. If a grader passes something you would reject, fix the grader first.
 
 **Pitfall:** don't edit a skill mid-task because it's misbehaving. Fix it in its own PR and keep the task moving. A skill edit that ships tangled into feature work is invisible to review and impossible to evaluate.
 

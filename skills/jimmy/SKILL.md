@@ -19,6 +19,7 @@ The lead inspects, implements one solution, verifies, and reviews the diff. For 
 - [Refactoring](playbooks/refactoring.md) for behavior-preserving changes.
 - [Perf issue](playbooks/perf-issue.md) for measured slowness.
 - [Skill authoring](playbooks/authoring-a-skill.md) for SKILL.md edits.
+- [Eval](playbooks/eval.md) for testing whether a prompt, skill, review rule, or workflow variant beats its baseline.
 - [Intake](playbooks/intake.md) for turning a conversation or ticket into a spec before a multi-PR plan.
 - [Multi-phase plan](playbooks/multi-phase-plan.md) for splitting a confirmed spec into a plan of PRs.
 

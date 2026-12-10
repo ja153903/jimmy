@@ -7,11 +7,11 @@ Tie the change to measurement. The lead owns the baseline, implementation, and c
 3. Implement one hypothesis at a time and verify outputs as well as timing. Delegate only independent experiments within the shared [budget](../../../docs/efficiency.md). A function boundary does not require an architecture panel.
 4. Compare equivalent runs, including failures and retries. Report inconclusive results when measurement cannot support a difference. Keep the raw evidence.
 
-Use [Opening a PR](opening-a-pr.md) when PR delivery is in scope. Report the measurement, method, limiter, verified behavior, and limitations. Sustained optimization can use [hillclimb](hillclimb.md), retaining task-wide budgets.
+Use [Opening a PR](opening-a-pr.md) when PR delivery is in scope. Report the measurement, method, limiter, verified behavior, and limitations. To keep pushing one metric toward a target, use [sustained optimization](#sustained-optimization).
 
 #### Benchmark checklist
 
-Use this when you produce a performance number: a PR's before and after, a regression claim, a hillclimb harness, or a library or config choice. Answer each question with evidence from a run, not a guess about the code.
+Use this when you produce a performance number: a PR's before and after, a regression claim, a sustained-optimization harness, or a library or config choice. Answer each question with evidence from a run, not a guess about the code.
 
 For a quick ballpark the user asked for, one run is enough. Still check questions 4 and 7, and say that it is one run. Skip the rest unless that run looks wrong. A choice between options is never a ballpark.
 
@@ -41,4 +41,21 @@ For a quick ballpark the user asked for, one run is enough. Still check question
 ##### Other perf material
 
 - Vet this playbook's step 1 baseline before planning from it, and every number after that.
-- Vet the [Hillclimb](hillclimb.md) playbook's harness before it is frozen. The frozen harness then prints error and work counts, so each keep-or-revert checks questions 4 and 7 for free.
+- Vet the [sustained optimization](#sustained-optimization) harness before it is frozen. The frozen harness then prints error and work counts, so each keep-or-revert checks questions 4 and 7 for free.
+
+#### Sustained optimization
+
+Use this when the user wants one measurable number pushed toward a target over many attempts. A single fix stays in the steps above. Comparing two variants across cases is [Eval](eval.md).
+
+The loop is one hypothesis, one measurement, keep or revert. Stacked untested changes hide which one helped, and a win read from the code is not a win.
+
+1. **Fix the target.** Pick a case that reproduces the user's complaint at realistic size and state. If none does, fix the repro first. Agree the metric, which direction is better, and a stop rule that pairs a target with a minimum number of attempts, so one lucky run cannot end the work.
+2. **Freeze the harness.** Write one command that emits the metric, its error count, and a count of the work done. Show it separates the target case from easier ones, vet it with the [benchmark checklist](#benchmark-checklist), then stop changing it. Record the baseline and a green run of the regression gate (the tests that must keep passing).
+3. **Keep a log out of the tree.** One entry per attempt: hypothesis, change, before, after, gate result, kept or reverted. Any compact form works: TSV, JSON, or a Markdown table in a scratch or report directory. Read it before each attempt.
+4. **Loop.** Name the mechanism each hypothesis targets. Try them in the order of the limiter step above: remove work, reuse work, and reduce frequency before concurrency or a cheaper implementation. Measure with the frozen harness and run the gate. Keep a change only when the metric moves past noise, the gate stays green, and the error and work counts hold. Otherwise revert it fully. Commit each kept change on its own, staging only its files.
+5. **Guard against overfitting.** When the metric is noisy or the case set is small, check kept changes against cases the loop did not tune on. A win that skips real work, breaks a test, or only helps the tuned cases is reverted.
+6. **Stop honestly.** Stop at the stop rule, or when the ideas left cost more than they could gain. After several rejects in a row, try a different category of change before calling it a plateau. Do not loosen the stop rule to meet it.
+
+Run attempts one at a time on a clean branch. Parallel attempts need the isolation the host supports, and many repositories do not allow extra git worktrees, so do not assume them. Delegated attempts count against the task-wide [budget](../../../docs/efficiency.md).
+
+Open the PR with kept commits in the order they landed, per [Opening a PR](opening-a-pr.md) when delivery is in scope. Report the metric and target, baseline to final with the percent change, attempts kept and reverted, each kept change on one line, the log path, and the next idea worth trying.
