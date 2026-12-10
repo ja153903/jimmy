@@ -15,7 +15,7 @@ Derive paired cases:
 - A supported operation that must remain valid across a relevant ordinary event.
 - A replaced, skipped, cancelled, or unauthorized operation that must be rejected.
 
-Choose cases that distinguish the intended condition from an overly broad substitute. Verify both outcomes with the cheapest faithful checks.
+Choose cases that distinguish the intended condition from an overly broad substitute. Assert what a caller or user can observe, so a check fails when the behavior breaks and survives an internal rewrite. Verify both outcomes with the cheapest faithful checks.
 
 Example: if the contract allows retries after navigation or reconnection, session recreation must not invalidate the pending operation. Replacing or skipping that operation must still invalidate it. A guard keyed on session identity fails the first case; deleting the guard fails the second.
 
@@ -32,10 +32,10 @@ Plan verification during planning, not after implementation.
 | Journey already has verification instructions | Update and exercise the affected entries with the implementation. |
 | Changed module, schema, or interface has consumers | Verify through at least one real consumer that loads or calls it as production does: the importing package, the CLI, the retained client, or the generated catalog. A unit check of the changed code alone does not cover consumers. |
 | A plausible harmful fix exists | Name the wrong fix a hurried author would make, such as deleting the guard, widening the condition, or keying on the wrong identity. Confirm at least one planned check fails against it, by running it against that variant when cheap, or report the gap. |
-| Lifecycle behavior changes | List the transitions the operation crosses (create, update, retry, reconnect, reload, teardown, migration) and check the supported ones the change can reach, not only the steady state. |
+| Lifecycle behavior changes | List the transitions the operation crosses (create, update, retry, reconnect, reload, teardown, migration) and check the supported ones the change can reach, not only the steady state. A step that can rerun after a crash or retry must meet [Make Operations Idempotent](../skills/jimmy/references/principles/make-operations-idempotent.md). |
 | Existing formal coverage applies | Find existing types, schemas, property tests, model checks, or contract tests covering the changed path. Extend them instead of adding a weaker parallel check, and keep them passing. Never relax a formal check to make the change pass. |
 | Ordering, retries, ownership, or shared state changes | State the invariant, relevant events, user harm, and which event orderings the chosen checks cover. |
-| Task or repository calls for visual proof | Decide during planning which action and resulting state the proof must show. Capture it on the PR build while the app and test account are available, and keep the exportable original so it can be attached later without rebuilding the fixture. After publishing, read back the PR body or comment to confirm the attachment. Record which paths the capture covers and any material gaps. A findings-only PR review stays static by default. |
+| Change is visible in a UI, or the task asks for visual proof | Plan the proof before editing, under [visual proof](#visual-proof). |
 | Tool or environment is unavailable | Complete independent checks and report the precise remaining gap. |
 
 The linked generator skills are explicit-only for implicit routing; when a row requires one, open its SKILL.md and follow it.
@@ -51,6 +51,22 @@ Inject faults deterministically at an existing boundary in an isolated test envi
 After an uncertain write and any supported retry, inspect server-side state for duplicate effects. Restore fault injection during cleanup, including after failed attempts.
 
 Record expected and observed behavior, fault timing, recovery, and durable state. Report unavailable injection or observation as coverage gaps. Mark journeys without network dependencies as not applicable.
+
+## Visual proof
+
+Use this for a change a user can see: a layout, style, overlay, or interaction. Backend logic, refactors with no UI effect, and prose edits do not need it. A findings-only PR review stays static unless the operator asks for live UI checks.
+
+Before editing, name the user actions to drive, the states to show, and the format. Screenshots suit static states, layout, and gating. A short recording (about 15 to 60 seconds) suits motion, drag, loading feedback, reload, and multi-step flows. Include a baseline next to the new state: before and after, or flag off and flag on. Cover the edges a happy path skips, such as hover, add and remove, Escape or backdrop dismissal, reload, and surfaces where the UI must not appear.
+
+Capture from the PR build while the app and test account are still running. Save the original outside `/tmp` and other ephemeral directories, or attach it before tearing the fixture down, so the PR can get it without a rebuild. Open each capture and check that it is legible and shows the expected state. Then attach it to the PR and read the PR back to confirm it renders against the final head SHA.
+
+After any later commit that changes what the user sees, capture the affected states again and replace the old media. A stale capture misleads more than a missing one.
+
+Use whichever browser, image viewer, and upload tools the host provides. If a surface cannot run, such as a mobile viewport or a worker that blocks the browser sandbox, report it in the `Visual proof` and `Gaps` lines. Do not weaken the sandbox to get a pass.
+
+**Migrations behind a flag.** When a new UI path replaces an old one, compare flag off and flag on across the real journeys and surfaces it touches, including the ones where it must stay hidden. This state matrix is the equivalence check. Do not build a pixel-diff harness nobody asked for.
+
+**Pixel-exact parity on request.** When the operator asks for pixel parity and the repository has an image-diff harness, freeze the baseline before changing anything. Do not edit the baseline or the harness to make a diff pass; if the baseline looks wrong, ask. Report the exact diff result for each component.
 
 ## Evidence records
 

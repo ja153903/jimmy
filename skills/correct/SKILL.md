@@ -29,7 +29,7 @@ Start from what the operator supplied. Then look within the same scope for match
 Give each candidate exactly one verdict:
 
 - **Repository class.** It happened at least twice across independent commits, PRs, threads, or sessions, and the cause lives in this repo. In targeted mode, one verified high-severity incident the operator named also counts.
-- **Workflow lesson.** It repeats because of how the agent operates, not because of the repo: polling child agents, skipping visual proof on UX PRs, pushing past a reviewer's `ISSUES`. Leave the repo alone and write a handoff for `/reflect` with the citations.
+- **Workflow lesson.** It repeats because of how the agent operates, not because of the repo: polling child agents, skipping visual proof on UX PRs, pushing past a reviewer's `ISSUES`. Leave the repo alone and write a handoff for `/reflect` with the citations, in the [shape it expects](../reflect/SKILL.md#1-pick-the-input).
 - **Already guarded.** An existing passing check covers it and was bypassed once. Report the check. Add nothing.
 - **One-off.** A single anecdote or nitpick. Reject it in one line. Permanent ceremony for a one-off is a cost, not a fix.
 
@@ -78,7 +78,7 @@ External actions such as posting comments, filing issues elsewhere, or publishin
 
 A check that is not wired into CI is not a fix yet. Say so.
 
-**Non-deterministic check** (review prompt, model-graded convention). Pin the motivating failure and at least one passing control as eval cases. Compare baseline and candidate over multiple draws: use the repo's eval standard if it has one, otherwise at least three draws per case per arm. Report catch rate, false-positive rate, and sample limits. One good run proves nothing.
+**Non-deterministic check** (review prompt, model-graded convention). Pin the motivating failure and at least one passing control as eval cases. Compare baseline and candidate over multiple draws: use the repo's eval standard if it has one, otherwise at least three draws per case per arm. Report catch rate, false-positive rate, and sample limits. One good run proves nothing. [Eval](../jimmy/playbooks/eval.md) covers the setup.
 
 Record the baseline in the commit message or PR description: the class signature, the motivating references, and the enforcing mechanism. A later run can then compare comparable PRs or sessions before and after, using the recurring-PR-findings rule.
 

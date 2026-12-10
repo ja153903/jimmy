@@ -5,7 +5,7 @@ description: TypeScript best practices. Use when reading or editing any .ts or .
 
 # TypeScript best practices
 
-The goal is TypeScript where the compiler refuses the bugs we keep fixing by hand: a state with fields that cannot go together, external data trusted before it was checked, a field read through `!`, a new variant that no switch handles. This skill turns the [Type System Discipline](../jimmy/references/principles/type-system-discipline.md) and [Functional Composition](../jimmy/references/principles/functional-composition.md) principles into TypeScript. Read those for the reasoning; this page says what it looks like in code.
+The goal is TypeScript where the compiler refuses the bugs we keep fixing by hand: a state with fields that cannot go together, external data trusted before it was checked, a field read through `!`, a new variant that no switch handles. This skill turns the [Boundary and Type Discipline](../jimmy/references/principles/boundary-and-type-discipline.md) and [Functional Composition](../jimmy/references/principles/functional-composition.md) principles into TypeScript. Read those for the reasoning; this page says what it looks like in code.
 
 A change is done when a reviewer finds no `as` outside `as const`, no `any`, no non-null `!`, and no `@ts-ignore`; every value from outside the process passes one schema decode before use; every variant type is a discriminated union; and every switch over one ends in a `never` check.
 
@@ -14,7 +14,7 @@ A change is done when a reviewer finds no `as` outside `as const`, no `any`, no 
 Simplification guidance, from any source, aims at fewer lines and fewer layers. When it conflicts with this skill, this skill wins on type safety and loses on ceremony.
 
 - **Keep** any construct that rules out an illegal state, an unchecked cast, or an ambiguous boundary: a discriminated union, a boundary decode, a brand that stops a real mix-up, a `never` check, a named step. Never trade one for an optional-field bag, a cast, or a `!` to save lines.
-- **Cut** any type or wrapper that adds indirection and prevents no failure: a brand on a value nobody could confuse, a non-empty wrapper on a function that is already total, a nested utility type that hides the signature, a pass-through function. [Minimize Reader Load](../jimmy/references/principles/minimize-reader-load.md) and the [Laziness Protocol](../jimmy/references/principles/laziness-protocol.md) govern these.
+- **Cut** any type or wrapper that adds indirection and prevents no failure: a brand on a value nobody could confuse, a non-empty wrapper on a function that is already total, a nested utility type that hides the signature, a pass-through function. [Minimize Reader Load](../jimmy/references/principles/minimize-reader-load.md) and the [Smallest Shippable Change](../jimmy/references/principles/smallest-shippable-change.md) govern these.
 
 ## Let the compiler hold the mechanical rules
 

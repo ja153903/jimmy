@@ -76,7 +76,7 @@ Never take the first design. Ask for a few, and pick from evidence you can see:
 /jimmy prototype a few options for the new dropdown menu. take screenshots or videos for me to compare.
 ```
 
-The [Prototype playbook](../../skills/jimmy/playbooks/prototype.md) builds throwaway sketches in a scratch directory, puts the variants behind one switcher, drives each one, and captures screenshots or timings. It also works for behavior and algorithms, not just UI. Prototypes are planning with code. They let the agent answer its own open questions by running something instead of asking you, and they leave room for an option you wouldn't have thought of.
+The [Prototype playbook](../../skills/jimmy/playbooks/prototype.md) builds throwaway variants in a scratch directory and captures screenshots or timings of each, or builds an experimental slice behind an off-by-default flag in the real app. It also works for behavior and algorithms, not just UI. Prototypes are planning with code. They let the agent answer its own open questions by running something instead of asking you, and they leave room for an option you wouldn't have thought of.
 
 The same idea scales up to a real design. Pair the design step with prototypes and keep a review gate:
 

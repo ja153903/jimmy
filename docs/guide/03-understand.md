@@ -54,13 +54,13 @@ Teaching helps the agent as much as you. An agent that has to explain its work m
 recall catch me up on the export work from last week
 ```
 
-[recall](../../skills/jimmy/playbooks/recall.md) mines your own recent chats plus the shared record (issues, prior fixes, errors still firing) and hands back a brief on where things stand and what's next. Your old chats hold context that a fresh agent lacks, so start new work on an old topic by loading it first, then hand over the new input:
+Recall mode of the [Session continuity playbook](../../skills/jimmy/playbooks/session-continuity.md) reads your recent sessions through the host's history tools, checks every PR and issue they mention against live state, and hands back a brief on where things stand and what's next. Your old chats hold context that a fresh agent lacks, so start new work on an old topic by loading it first, then hand over the new input:
 
 ```text
 recall my work on the virtualized list from yesterday, then read this bug report.
 ```
 
-If you want to resume one specific chat, that's the Session pickup playbook below, not recall.
+If you want to resume one specific PR, branch, or chat, that's Pickup mode below, not recall.
 
 ## Take over prior work with Session pickup
 
@@ -70,7 +70,7 @@ When another agent (or you, last week) left a branch mid-flight:
 /jimmy take over this branch. read the decision log, figure out what's done, and continue from there. don't redo finished work.
 ```
 
-The [Session pickup playbook](../../skills/jimmy/playbooks/session-pickup.md) treats the prior trail as authoritative. It reconstructs the branch state and decisions, names the resume point, and verifies inherited claims against the original goal instead of re-deriving everything from scratch.
+Pickup mode of the [Session continuity playbook](../../skills/jimmy/playbooks/session-continuity.md) reads live git, PR, and plan state first and treats old chats and memory as claims to check. It carries forward settled decisions, reuses checks that ran at the same `HEAD`, names the resume point, and does not redo finished work.
 
 **Pitfall:** don't skip this page's skills because "the agent will read the code anyway." An agent that starts editing without a traced model tends to fix the symptom at the first plausible spot. `/how` first is cheaper than the second bug.
 
