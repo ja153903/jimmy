@@ -57,7 +57,7 @@ When no playbook fits, scale the framing to the risk rather than inventing a pro
 
 ## Principles
 
-When writing or reshaping code, apply [Functional Composition](references/principles/functional-composition.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. The other principles load from the playbooks and skills where their decision comes up. When the user steers by a principle name, open it from the [principle index](../../docs/guide/08-principles.md#the-seven-briefly). Name a principle in a reply only next to the decision or code shape it changed. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
+When writing or reshaping code, apply [Functional Composition](references/principles/functional-composition.md): small pure functions composed into pipelines, effects at the edges, entry points as short orchestrators of reusable modules. The other principles load from the playbooks and skills where their decision comes up. When the user steers by a principle name, open it from the [principle index](references/principles/README.md). Name a principle in a reply only next to the decision or code shape it changed. Do not produce a separate onboarding explanation before routine implementation. Use [how](../how/SKILL.md) and [why](../why/SKILL.md) when their questions need answering.
 
 ## Verification
 

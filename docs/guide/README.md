@@ -1,32 +1,42 @@
 # The Jimmy guide
 
-Jimmy works best when you stop micromanaging the agent. You describe what you want and how you'll know it's done. `/jimmy` picks the playbook, runs the other skills as the steps need them, and shows you the evidence. This guide teaches that habit with realistic prompts.
+Jimmy started as a fork of pstack. Three things set it apart now.
 
-Here's what you'll learn:
+- **Judgment stays in Markdown, invariants move to code.** pstack is a set of habits written as prose, and it asks the agent writing the code to police its own gates. Jimmy keeps investigation, design, scoping, implementation, and review in Markdown skills that Claude Code and Codex both read. The optional TypeScript runtime (`jimmy plan check`, `jimmy run`, `jimmy gate`) enforces the rest in code: plan validity, checks run in a sandbox, an append-only ledger, and PR attestations an agent cannot forge.
+- **The coordinator verifies.** The lead that holds the context checks what its workers and reviewers hand back instead of stacking their reports. It wants proof from the real artifact, labels a code-only review `static`, challenges a risky contract before the first edit, and keeps confirmed bugs, open risks, and dropped noise apart.
+- **One package, any repo, and it hardens itself.** The same install works in both hosts, in a small repo or a large monorepo. `/correct`, `/reflect`, and the eval fixtures turn a repeated miss into a pinned check, not a longer checklist.
 
-1. [Set up Jimmy](./01-setup.md). Install the plugin and, optionally, tune reviewer settings.
-2. [Route work through `/jimmy`](./02-jimmy-mode.md). Give it a goal and watch it pick a playbook.
-3. [Understand the code](./03-understand.md). A read-only investigation, then `/how`, `/why`, teach, and recall before you edit anything.
-4. [Design the change](./04-design.md). Design sketches, arena, swarm, `/interrogate`, prototypes, and plans before code locks in a shape.
-5. [Build and clean the change](./05-build-and-clean.md). The build playbooks, TDD, and the unslop pass in `/technical-writing`.
-6. [Verify and ship](./06-verify-and-ship.md). Prove behavior on the real app, vet numbers with the benchmark checklist, then open a focused PR, drive it to merge-ready, and land it.
-7. [Run work while you sleep](./07-overnight.md). A checkable finish condition, a decision log you can audit, and the spec-to-plan-to-run pipeline for work bigger than one PR.
-8. [Steer with principle names](./08-principles.md). Seven names that redirect an agent mid-task.
-9. [Make it yours](./09-make-it-yours.md). `/reflect` for session lessons, `/correct` for repeated mistakes, and how to test a skill change.
-10. [Recipes and pitfalls](./10-recipes-and-pitfalls.md). Prompts to copy and mistakes to skip.
+This guide is for people. Agents read the skills and the policies in `docs/`, so nothing here is an instruction to them.
 
-Read the pages in order the first time. After that, each page stands alone.
+## Pick your loop
 
-The examples write `/jimmy` and `/how` for short. In Claude Code, plugin skills are namespaced, so type `/jimmy:jimmy` and `/jimmy:how`. In Codex, invoke `jimmy` by name.
+Most work fits one of three loops. Start with the one that matches the size of the job.
 
-## If you only remember one thing
+| Loop | You bring | Chapter |
+| --- | --- | --- |
+| One PR | A goal and a way to check it | [Everyday workflow](02-everyday-workflow.md) |
+| Several PRs | A conversation or a ticket too big for one PR | [Spec to stack](03-spec-to-stack.md) |
+| Compounding | A mistake you keep correcting, or a skill you want to change | [Make it yours](05-make-it-yours.md) |
 
-Give the agent a goal and a way to check it, in your own words:
+The other chapters support those loops:
+
+1. [Setup](01-setup.md): install, invoke, and optional reviewer settings.
+2. [Everyday workflow](02-everyday-workflow.md): one change from goal to merged PR, and how the coordinator treats its helpers.
+3. [Spec to stack](03-spec-to-stack.md): intake, `plan.yaml`, `jimmy run`, and unattended runs.
+4. [Steering and principles](04-steering-and-principles.md): one-line nudges and the principle names behind them.
+5. [Make it yours](05-make-it-yours.md): `/correct`, `/reflect`, skill edits, and evals.
+6. [Recipes and pitfalls](06-recipes-and-pitfalls.md): prompts to copy and traps to skip.
+
+Examples write `/jimmy` for short. Claude Code namespaces plugin skills, so type `/jimmy:jimmy`, `/jimmy:how`, and so on. In Codex, name `jimmy` in the prompt.
+
+## The one habit
+
+Say what you want and how you will know it worked. Leave the process to Jimmy.
 
 ```text
-/jimmy the export writes duplicate rows when a retry lands mid-run. repro first, then fix and verify.
+/jimmy retried exports write the same row twice. reproduce it, fix it, and show the row count before and after.
 ```
 
-You don't need to name a playbook or list skills. "repro first" and a checkable outcome are all the routing signal `/jimmy` needs. It matches the Bug fix playbook, copies the steps into a todo list, and calls the right skills as each step fires.
+That line is enough to pick the bug-fix playbook, demand a reproduction, and end with evidence you can check. Naming skills or steps in the prompt mostly gets in the way.
 
-Next: [Set up Jimmy](./01-setup.md).
+Next: [Setup](01-setup.md).

@@ -1,18 +1,29 @@
-# Set up Jimmy
+# Setup
 
-Install the repository-root marketplace using the commands in the repository README. Both hosts install the same package; start a new chat after installation and invoke Jimmy using the host's native skill syntax.
+## Install and invoke
 
-No model configuration is required. Delegates inherit the parent model unless the user has explicitly configured a supported override. To tune reviewer counts and models, write the optional [settings file](../efficiency.md#settings); Jimmy reads it only when it picks a delegate or reviewer, and a model named in an agent's own definition still wins.
+The [repository README](../../README.md#install) has the install commands. Claude Code and Codex install the same package from the repository root, so there is nothing host-specific to build. Open a new chat afterward. In Claude Code, type `/jimmy:jimmy`. In Codex, ask for `jimmy` by name.
 
-Available tools determine delegation, history access, and future wakeups. Jimmy does not install an execution or automation service.
+Keep one Jimmy install per host. Two copies give the router two sets of skills that may disagree.
 
-## After replacing Jimmy
+## Models and reviewer settings
 
-When this installation replaces another Jimmy package, check what it actually reads before trusting old preferences. This one-time check is the only time Jimmy reads settings outside a delegate or reviewer choice, and the only time it looks at a second path: the previous config, at the location the user or the old package's documentation gives.
+You don't have to configure anything. Delegates and reviewers run on the model of the session that started them. If you want more reviewers, more rounds, or named fast and deep models, write the optional TOML file described under [settings](../efficiency.md#settings). Jimmy reads it only when it picks a delegate or reviewer. A model pinned in an agent's own definition still beats the file.
 
-- **Settings file.** Name the file this installation reads (`JIMMY_SETTINGS`, else `~/.config/jimmy/settings.toml`). Preferences carry over only when they sit in that file as `[review]` keys valid under the [settings schema](../settings.schema.json); a config at any other path carries nothing.
-- **Unrepresented preferences.** List legacy preferences with no schema key, such as role-specific models, budgets, and review options other than reviewer count, rounds, and tier models. Nothing reads them.
-- **Silent defaults.** If the previous config still exists but the file above is missing, Jimmy runs on defaults. An invalid key falls back to its default alone. Report which keys run on defaults instead of assuming the old preferences apply.
-- **Effective model.** Run one delegated task and report the model and effort the host shows for the delegate. If the host shows neither, report that gap; do not state an assumed value.
+What Jimmy can delegate, schedule, or search depends on the tools your host exposes in that session. Jimmy does not install a scheduler or a background service.
 
-Next: [Route work through Jimmy](02-jimmy-mode.md).
+## After replacing an older install
+
+Old preferences don't carry over just because a config file exists somewhere. Ask Jimmy to check:
+
+```text
+/jimmy I replaced my old jimmy install. check which settings this one actually reads and which model a delegate runs on.
+```
+
+It reports the file it reads, any old preference that has no key in the [schema](../settings.schema.json), which keys fall back to defaults, and the model a real delegated task ran on. The steps it follows are in [after replacing Jimmy](../efficiency.md#after-replacing-jimmy). Trust that report, not your memory of the old config.
+
+## The runtime is optional
+
+The skills work alone. Install the TypeScript runtime only when you want `jimmy run` to carry a plan of PRs for you. Its prerequisites (Node 26, pnpm, `gh`, the `claude` CLI, and a sandbox on Linux) are in [before you start](../runtime-guide.md#before-you-start).
+
+Next: [Everyday workflow](02-everyday-workflow.md).

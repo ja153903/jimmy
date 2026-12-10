@@ -54,6 +54,15 @@ Precedence, highest first:
 
 Use a setting only when the host exposes the named model; otherwise inherit and disclose the substitution. Settings tune cost and count. They never waive a required review, a contract challenge, or a repository check.
 
+### After replacing Jimmy
+
+When the user says this installation replaced another Jimmy package, or asks whether old preferences still apply, run this check once. It is the one time Jimmy reads settings outside a delegate or reviewer choice, and the one time it looks at a second path: the previous config, at the location the user or the old package's documentation gives.
+
+- **Settings file.** Name the file this installation reads, from the path rule above. Preferences carry over only as `[review]` keys valid under the schema. A config at any other path carries nothing.
+- **Unrepresented preferences.** List legacy preferences with no schema key, such as role-specific models, budgets, and review options beyond reviewer count, rounds, and tier models. Nothing reads them.
+- **Silent defaults.** If the old config exists but the file above is missing, Jimmy runs on defaults. An invalid key falls back alone. Report which keys run on defaults instead of assuming the old preferences apply.
+- **Effective model.** Run one delegated task and report the model and effort the host shows for it. If the host shows neither, report that gap rather than an assumed value.
+
 ## Verification and finish
 
 Use [verification evidence](verification.md) to reuse checks only while their inputs remain valid. Complete repository-required checks. Finish when the acceptance criteria and material risks are covered; do not repeat checks for each workflow phase. Keep the final report to the outcome, commands and observed results, and unresolved limits. Report measured savings only with host usage and elapsed-time evidence, including delegates.
