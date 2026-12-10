@@ -26,7 +26,7 @@ Talk the idea through, then ask:
 
 [Autopilot](../../skills/jimmy/playbooks/autopilot.md) carries the plan. Where the runtime can host it, that means `jimmy run`: each unit runs in a sandboxed clone, the runtime runs the checks itself, records every step in an append-only ledger, pushes the branch, and writes a PR attestation. `jimmy gate` refuses a merge when that evidence doesn't match the live head. Where the runtime can't host it, Autopilot coordinates the same steps from the chat.
 
-By default every PR stops at verified and you land the stack bottom first. In auto-merge mode, units with no listed risk that no user drives merge themselves once the gate passes. Anything else still waits for you to approve that unit by name. Units of a confirmed plan skip the separate contract challenge, because the spec already fixes their contract; the deep reviewer checks the diff against it.
+By default every PR stops at verified and you land the stack bottom first. `jimmy run` stops every PR at verified; it does not merge yet. In auto-merge mode, which runs from the chat coordinator, units with no listed risk that no user drives merge once the gate passes. Anything else still waits for you to approve that unit by name. Units of a confirmed plan skip the separate contract challenge unless you ask for one or the unit is ambiguous, because the spec already fixes their contract; the deep reviewer checks the diff against it.
 
 The [runtime guide](../runtime-guide.md) covers setup, flags, reading the output, blocked units, and `jimmy clean`. The [attestation format](../attestation.md) explains what the gate checks.
 

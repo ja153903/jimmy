@@ -35,7 +35,7 @@ Read [settings](#settings) only when selecting a delegate. Default to inheritanc
 
 ## Settings
 
-Jimmy settings are optional. Load them lazily: read the file at the decision that uses it (choosing a delegate model, a reviewer model, or a reviewer count or round limit), never at workflow start, and reuse the parsed values for the rest of the task. Look only at the path in `JIMMY_SETTINGS`, else `~/.config/jimmy/settings.toml`. A missing file means defaults. A file that fails to parse, or a value outside [the settings schema](settings.schema.json), means defaults for the affected key; report the invalid key once.
+Jimmy settings are optional. After the user replaces or reinstalls Jimmy, run [After replacing Jimmy](#after-replacing-jimmy) once. Load them lazily: read the file at the decision that uses it (choosing a delegate model, a reviewer model, or a reviewer count or round limit), never at workflow start, and reuse the parsed values for the rest of the task. Look only at the path in `JIMMY_SETTINGS`, else `~/.config/jimmy/settings.toml`. A missing file means defaults. A file that fails to parse, or a value outside [the settings schema](settings.schema.json), means defaults for the affected key; report the invalid key once.
 
 ```toml
 [review]

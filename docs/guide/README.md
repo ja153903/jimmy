@@ -2,7 +2,7 @@
 
 Jimmy started as a fork of pstack. Three things set it apart now.
 
-- **Judgment stays in Markdown, invariants move to code.** pstack is a set of habits written as prose, and it asks the agent writing the code to police its own gates. Jimmy keeps investigation, design, scoping, implementation, and review in Markdown skills that Claude Code and Codex both read. The optional TypeScript runtime (`jimmy plan check`, `jimmy run`, `jimmy gate`) enforces the rest in code: plan validity, checks run in a sandbox, an append-only ledger, and PR attestations an agent cannot forge.
+- **Judgment stays in Markdown, invariants move to code.** pstack is a set of habits written as prose, and it asks the agent writing the code to police its own gates. Jimmy keeps investigation, design, scoping, implementation, and review in Markdown skills that Claude Code and Codex both read. The optional TypeScript runtime (`jimmy plan check`, `jimmy run`, `jimmy gate`) enforces the rest in code: plan validity, checks run in a sandbox, an append-only ledger, and PR attestations whose runtime-owned fields are computed from git and the forge.
 - **The coordinator verifies.** The lead that holds the context checks what its workers and reviewers hand back instead of stacking their reports. It wants proof from the real artifact, labels a code-only review `static`, challenges a risky contract before the first edit, and keeps confirmed bugs, open risks, and dropped noise apart.
 - **One package, any repo, and it hardens itself.** The same install works in both hosts, in a small repo or a large monorepo. `/correct`, `/reflect`, and the eval fixtures turn a repeated miss into a pinned check, not a longer checklist.
 
