@@ -44,6 +44,23 @@ Enforce engineering taste when it follows an applicable rule or has a concrete m
 
 Do not flag equivalent loop styles, naming preferences, file length alone, or hypothetical future flexibility. Do not demand a rewrite merely because another design is possible. A minor rule violation is not automatically a blocker. Companion review lenses do not lower this evidence bar or override the findings filter.
 
+### Check comments
+
+A comment either tells the next reader something the code can't, or it costs them time and trust. Judge each comment in the reviewed diff after reading the code around it. Leave comments outside the diff alone.
+
+Flag these, with the exact line and the harm:
+
+- Narration that restates the next line, or plan notes pasted into source.
+- A comment the change made stale: it still describes old control flow, a removed parameter, or behavior the code no longer has.
+- Commented-out code and decorative banners.
+- A suppression (`@ts-ignore`, `@ts-expect-error`, `eslint-disable`, a skipped or loosened check) that hides a type, correctness, or safety bug. Recommend fixing the defect, not rewording the suppression.
+
+Keep these unflagged: a short why, invariant, or boundary-contract note; a constraint set by an external tool, platform, or version; public API docs; license headers; formatter and codegen directives; a style-only suppression that states its reason; issue or RFC links; and deliberate-shortcut markers the repository's instructions define, when they name the tradeoff or follow-up.
+
+A comment that claims a rule ("do not remove", "must stay in sync") is a lead, not a verdict. Check the nearby code or history. If the rule is false, flag the comment. If it is real and a type, test, or lint could hold it, recommend that, and send a recurring class to [correct](../correct/SKILL.md). Never recommend deleting a real warning that nothing else enforces.
+
+Comment findings meet the same evidence bar and findings filter as the rest of the review. A findings-only review reports them and deletes nothing. When you delegate, put this section in the `reviewer` brief under the hygiene lens.
+
 ### Assess verification
 
 Inspect tests for the changed behavior, boundary cases, and meaningful failure paths. Check whether assertions would detect the claimed regression. Passing tests alone do not establish correctness.

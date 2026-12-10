@@ -8,7 +8,7 @@ Here's what you'll learn:
 2. [Route work through `/jimmy`](./02-jimmy-mode.md). Give it a goal and watch it pick a playbook.
 3. [Understand the code](./03-understand.md). A read-only investigation, then `/how`, `/why`, teach, and recall before you edit anything.
 4. [Design the change](./04-design.md). Design sketches, arena, swarm, `/interrogate`, prototypes, and plans before code locks in a shape.
-5. [Build and clean the change](./05-build-and-clean.md). The build playbooks, TDD, the unslop pass in `/technical-writing`, and `/no-comments`.
+5. [Build and clean the change](./05-build-and-clean.md). The build playbooks, TDD, and the unslop pass in `/technical-writing`.
 6. [Verify and ship](./06-verify-and-ship.md). Prove behavior on the real app, vet numbers with the benchmark checklist, then open a focused PR, drive it to merge-ready, and land it.
 7. [Run work while you sleep](./07-overnight.md). A checkable finish condition, a decision log you can audit, and the spec-to-plan-to-run pipeline for work bigger than one PR.
 8. [Steer with principle names](./08-principles.md). The 25 names that redirect an agent mid-task.
