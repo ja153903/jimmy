@@ -25,4 +25,24 @@ Scheduling and cloud execution depend on actual host capabilities. This package 
 
 A duration is not a finish condition. Ask for a result that can pass or fail, such as a test suite and an old-call-site count.
 
+## Go from a conversation to a stack of PRs
+
+For work bigger than one PR, run it in three steps and hold a gate at each one:
+
+1. **Spec.** After talking the idea through, ask for one. The [Intake playbook](../../skills/jimmy/playbooks/intake.md) writes goals, non-goals, numbered scenarios, and open decisions with defaults. Confirm it, or change the decisions.
+2. **Plan.** The [Multi-phase plan playbook](../../skills/jimmy/playbooks/multi-phase-plan.md) splits the confirmed spec into PR-sized units in a `plan.yaml` ([format](../plan.md)). Review the split, then say go.
+3. **Run.** [Autopilot-stack](../../skills/jimmy/playbooks/autopilot-stack.md) stops each PR at verified for you to land. [Autopilot-full](../../skills/jimmy/playbooks/autopilot-full.md) merges the low-risk units itself and waits for your approval on the rest.
+
+```text
+/jimmy turn this conversation into a spec
+```
+
+A single ticket skips the first two steps. The [Ticket to PR playbook](../../skills/jimmy/playbooks/ticket-to-pr.md) turns the issue into a contract, implements it, and opens a PR that links it:
+
+```text
+/jimmy implement #123 and open a PR
+```
+
+To run a plan outside a chat, the optional runtime's `jimmy run` checks the plan, runs each unit in a sandbox, and stops every PR at verified. The [runtime guide](../runtime-guide.md) covers setup.
+
 Next: [Steer with principle names](./08-principles.md).

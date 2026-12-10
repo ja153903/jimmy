@@ -100,13 +100,13 @@ Writing the tutorial first forces the caller's view. You describe the API to a h
 
 ## Plan after the design settles
 
-pstack has no planning skill, on purpose. When you do want a written plan, ask for it once the design is settled:
+Jimmy has no separate planning skill, on purpose. When you do want a written plan, ask for it once the design is settled:
 
 ```text
 /jimmy turn this design into a plan. small verifiable PRs, each with its own verification steps.
 ```
 
-The [Multi-phase plan playbook](../../skills/jimmy/playbooks/multi-phase-plan.md) settles any remaining open questions by prototype, then writes one section per PR, each ending in proof that the change works. A passing test suite alone doesn't count as that proof. The plan is the deliverable. The playbook doesn't implement it, and it names which execution playbook should run it next.
+The [Multi-phase plan playbook](../../skills/jimmy/playbooks/multi-phase-plan.md) settles any remaining open questions by prototype, then writes a `plan.yaml` ([format](../plan.md)) with one unit per PR, each ending in proof that the change works. A passing test suite alone doesn't count as that proof. The plan is the deliverable. The playbook doesn't implement it, and it names which execution playbook should run it next.
 
 For a migration, state the bar in the prompt:
 
